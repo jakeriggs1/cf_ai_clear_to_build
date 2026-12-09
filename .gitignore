@@ -1,0 +1,14 @@
+# Dependencies and build output
+node_modules/
+public/app.js
+
+# Local Wrangler state
+.wrangler/
+
+# Local secrets and settings
+.dev.vars
+.env*
+
+# Kiro: keep only the specs
+.kiro/*
+!.kiro/specs/
