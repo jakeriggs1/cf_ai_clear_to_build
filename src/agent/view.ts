@@ -879,13 +879,15 @@ export function changeSummary(change: ChangeInput): string {
 // Chat and usage
 // ---------------------------------------------------------------------------------------------------------------
 
-/** A stored chat message as the client sees it: only the `replaced` and `unverifiedNumbers` flags of its meta. */
+/** A stored chat message as the client sees it: only the `replaced`, `unverifiedNumbers` and `cardId` fields of its
+ * meta. */
 export function chatMessageView(record: ChatRecord): ChatMessage {
   const meta: NonNullable<ChatMessage["meta"]> = {};
   if (record.meta.replaced === true) meta.replaced = true;
   if (Array.isArray(record.meta.unverifiedNumbers)) {
     meta.unverifiedNumbers = record.meta.unverifiedNumbers.filter((n): n is string => typeof n === "string");
   }
+  if (typeof record.meta.cardId === "string") meta.cardId = record.meta.cardId;
   return {
     id: record.id,
     createdAt: record.createdAt,

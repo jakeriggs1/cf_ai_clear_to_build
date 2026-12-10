@@ -13,16 +13,25 @@
 // - The client IP is hashed as soon as a connection opens. Only the first 16 hex characters of the hash are kept,
 //   on the connection itself, for the per-IP turn limiter. The raw IP is never stored or logged.
 // - Log lines carry only the event, the first 8 characters of the Visitor_Id, a code and a duration. No user text.
+// - The chat and the change cards live in ./chat. Only applyCard, run when the planner clicks Apply, writes plan
+//   data from a pasted message; the model's answer only ever becomes a pending card (Requirements 7.15 and 20.3).
 //
 // The SDK APIs used here were checked against agents 0.35.1: `Agent<Env, State>`, `initialState`, `state`,
 // `setState`, `validateStateChange(next, source)` (source is "server" for the agent's own setState), `onStart`,
 // `onConnect(connection, ctx)` with `ctx.request`, `connection.setState`, `@callable()` (a TC39 decorator from
-// "agents"), `name`, `terminateWorkflow` and `cancelSchedule`.
+// "agents"), `name`, `terminateWorkflow`, `cancelSchedule`, `broadcast(message)`, and `getCurrentAgent()`, whose
+// `connection` is the calling WebSocket connection inside a callable (the SDK runs each WebSocket RPC inside an
+// invocation context with that connection) and undefined over Durable Object RPC.
 
-import { Agent, callable } from "agents";
+import { Agent, callable, getCurrentAgent } from "agents";
 import type { Connection, ConnectionContext } from "agents";
 import { z } from "zod";
 
+import type { ModelRunner } from "../ai/client";
+import { runnerFor } from "../ai/stub";
+import { currentAvailability, releaseOpenReservations } from "./budget";
+import { applyCard, discardCard, editCard, manualCard, sendMessage } from "./chat";
+import type { ChatHost } from "./chat";
 import {
   activeReview,
   addLotEvents,
@@ -104,6 +113,12 @@ function errorName(error: unknown): string {
 export class PlanAgent extends Agent<Env, ClientState> {
   override initialState: ClientState = initialClientState();
 
+  /**
+   * The model runner: Workers AI, or the scripted stub when AI_STUB is "1" (src/ai/stub.ts). Created on first use.
+   * Tests may set a scripted stub here through runInDurableObject. It is not a callable, so browsers can't reach it.
+   */
+  modelRunner: ModelRunner | null = null;
+
   /** Clients can't write the state directly; only the agent's own setState passes (Requirement 15). */
   override validateStateChange(_nextState: ClientState, source: Connection | "server"): void {
     if (source !== "server") throw new Error("The plan state can only be changed through the agent's actions.");
@@ -112,6 +127,8 @@ export class PlanAgent extends Agent<Env, ClientState> {
   /** Creates the tables if they are missing, then recalculates, so a reconnecting tab gets today's results. */
   override async onStart(): Promise<void> {
     createTables(this.ctx.storage.sql);
+    // No model call of an earlier instance is still running, so its open reservations can only be leftovers.
+    releaseOpenReservations(this.ctx.storage.sql, todayUtc());
     try {
       // A fresh start means no action is running, so a busy flag left from before is cleared.
       this.refresh({ busy: null });
@@ -250,37 +267,40 @@ export class PlanAgent extends Agent<Env, ClientState> {
     return usageReport(day, getUsageRow(sql, day), listCallRecords(sql, USAGE_RECENT));
   }
 
-  // The callables below are filled in by later tasks. They are declared now so the client protocol is complete.
-
-  /** Task 9.4: route, extract and check an update, or answer a question (9.5). */
+  /**
+   * Reads one chat message (src/agent/chat.ts): an update becomes a pending change card, a question gets an answer.
+   * Refused without a model call when it is over MAX_INPUT_CHARS or over a turn limit (Requirements 17.2 to 17.6).
+   */
   @callable()
-  async sendMessage(_args: CallableArgs["sendMessage"]): Promise<Ack> {
-    return notAvailableYet();
+  async sendMessage(args: CallableArgs["sendMessage"]): Promise<Ack> {
+    return sendMessage(this.chatHost(), args);
   }
 
-  /** Task 9.4: re-check an edited change card. */
+  /** Replaces a pending card's changes with the planner's edit and runs the plan checks on it (Requirement 8.5). */
   @callable()
-  async editCard(_args: CallableArgs["editCard"]): Promise<Ack> {
-    return notAvailableYet();
+  async editCard(args: CallableArgs["editCard"]): Promise<Ack> {
+    return editCard(this.chatHost(), args);
   }
 
-  /** Task 9.4: apply a change card as one unit. */
+  /** Applies a pending card as one unit, after checking it again against the current plan (Requirement 8.6). */
   @callable()
-  async applyCard(_args: CallableArgs["applyCard"]): Promise<Ack> {
-    return notAvailableYet();
+  async applyCard(args: CallableArgs["applyCard"]): Promise<Ack> {
+    return applyCard(this.chatHost(), args);
   }
 
-  /** Task 9.4: discard a change card. */
+  /** Discards a pending card. The plan is unchanged (Requirement 8.9). */
   @callable()
-  async discardCard(_args: CallableArgs["discardCard"]): Promise<Ack> {
-    return notAvailableYet();
+  async discardCard(args: CallableArgs["discardCard"]): Promise<Ack> {
+    return discardCard(this.chatHost(), args);
   }
 
-  /** Task 9.4: offer an empty change card to fill in by hand. */
+  /** Starts an empty change card to fill in by hand (Requirement 16.3). */
   @callable()
   async manualCard(): Promise<Ack> {
-    return notAvailableYet();
+    return manualCard(this.chatHost());
   }
+
+  // The callables below are filled in by later tasks. They are declared now so the client protocol is complete.
 
   /** Task 9.7: apply a fix option and record the decision. */
   @callable()
@@ -325,7 +345,9 @@ export class PlanAgent extends Agent<Env, ClientState> {
    */
   private refresh(patch: Partial<ClientState> = {}, select?: string | null): void {
     const sql = this.ctx.storage.sql;
-    const base: ClientState = { ...this.state, ...patch };
+    const merged: ClientState = { ...this.state, ...patch };
+    // A model pause that has ended (an "error" after 60 s, "budget" or "quota" after 00:00 UTC) is lifted here.
+    const base: ClientState = { ...merged, ai: currentAvailability(merged.ai, Date.now()) };
     const plan = loadPlan(sql);
 
     let views: PlanViews;
@@ -357,6 +379,28 @@ export class PlanAgent extends Agent<Env, ClientState> {
     }
 
     if (JSON.stringify(next) !== JSON.stringify(this.state)) this.setState(next);
+  }
+
+  /**
+   * What the chat pipeline needs from this agent, for one callable. The IP hash comes from the calling WebSocket
+   * connection, which the SDK puts in the invocation context of every callable (`getCurrentAgent().connection`).
+   * A call over Durable Object RPC has no connection, and its IP hash is null.
+   */
+  private chatHost(): ChatHost {
+    const { connection } = getCurrentAgent();
+    return {
+      sql: this.ctx.storage.sql,
+      storage: this.ctx.storage,
+      env: this.env,
+      visitorId: this.name,
+      runner: (this.modelRunner ??= runnerFor(this.env)),
+      ipHash: connection === undefined ? null : connectionIpHash(connection),
+      state: () => this.state,
+      patch: (fields) => this.setState({ ...this.state, ...fields }),
+      refresh: (fields) => this.refresh(fields),
+      broadcast: (message) => this.broadcast(JSON.stringify(message)),
+      markActivity: () => this.markActivity(),
+    };
   }
 
   /** Records visitor activity (Requirement 14.4). Scheduled runs don't call this. */

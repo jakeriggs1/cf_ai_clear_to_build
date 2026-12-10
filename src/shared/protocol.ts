@@ -71,6 +71,10 @@ export interface AiAvailability {
   reason: "ok" | "budget" | "quota" | "error" | "rate";
   /** The day the daily totals start again, at 00:00 UTC, for "budget" and "quota". */
   resetsAt?: IsoDate;
+  /** When model-written text is expected back: 00:00 UTC on `resetsAt` for "budget" and "quota", 60 seconds after
+   * the failure for "error". Set whenever `available` is false. The agent lifts the state on its next action after
+   * this time; a client may treat the model as available once it has passed. */
+  until?: EpochMs;
 }
 
 export interface ScheduleView {
@@ -488,10 +492,11 @@ export interface CheckView {
 export interface CardView {
   cardId: string;
   createdAt: EpochMs;
-  /** The text the changes came from, cut to 600 characters. Empty for a card filled in by hand. */
+  /** The text the changes came from, cut to 600 characters. "Entered by hand" for a card started with manualCard. */
   sourceText: string;
   sourceTruncated: boolean;
-  /** True for the empty card offered when the model is unavailable (Requirement 16.3). */
+  /** True for an empty card to fill in by hand: offered when the model is unavailable or couldn't read the message
+   * (Requirement 16.3), or started with manualCard. */
   manual: boolean;
   /** The changes as stored, for the Edit form. */
   changes: ChangeFields[];
@@ -622,13 +627,20 @@ export interface ChatMessage {
   createdAt: EpochMs;
   role: "user" | "assistant";
   text: string;
-  /** What the message is: "update", "question", "other", "answer", "explanation", "clarify" or "notice". */
+  /**
+   * What the message is. A planner's message is "update", "question" or "other" once it has been read, and
+   * "message" when it was not read (rate limited, model unavailable, or unreadable). An assistant message is
+   * "card" (a change card was offered; `meta.cardId` names it), "clarify" (the update matched more than one lot),
+   * "answer", "explanation", "other" or "notice".
+   */
   kind: string;
   meta?: {
     /** The explanation failed the fact check and was replaced by the template text (Requirement 10.5). */
     replaced?: boolean;
     /** The numbers in an answer that don't match the plan (Requirement 10.6). */
     unverifiedNumbers?: string[];
+    /** The change card a "card" message offered. */
+    cardId?: string;
   };
 }
 
