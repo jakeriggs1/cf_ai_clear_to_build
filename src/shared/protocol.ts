@@ -515,26 +515,75 @@ export interface CardView {
 // The weekly review
 // ---------------------------------------------------------------------------------------------------------------
 
+/**
+ * A review run's status. "running" covers the steps before the draft is saved and the publish step after Approve;
+ * "waiting" is waiting for Approve or Reject. The rest are endings: "published" (the new baseline), "rejected",
+ * "expired" (no decision within 7 days), "failed" (a step failed after its retries), and "discarded" (stopped by
+ * Reset or Load sample).
+ */
 export type ReviewStatus = "running" | "waiting" | "published" | "rejected" | "expired" | "failed" | "discarded";
 
-/** A step's status on screen (Requirement 13.5). "waiting" is the approval step's "waiting for approval". */
-export type StepStatus = "queued" | "running" | "done" | "failed" | "waiting";
+/**
+ * A step's status on screen (Requirement 13.5). "waiting" is the approval step's "waiting for approval". "skipped" is
+ * a step that did not run: the second draft when the first passed, and the steps after an ending.
+ */
+export type StepStatus = "queued" | "running" | "done" | "failed" | "waiting" | "skipped";
+
+/** The Review_Workflow's steps, in order. "approval" is the wait for approval; the others are workflow steps. */
+export type ReviewStepId =
+  | "snapshot"
+  | "recalculate"
+  | "compare"
+  | "draft-1"
+  | "draft-2"
+  | "save-draft"
+  | "approval"
+  | "publish";
 
 export interface StepView {
-  /** "snapshot", "recalculate", "compare", "draft", "approval" or "publish". */
-  id: string;
+  id: ReviewStepId;
+  /** "Snapshot the plan", "Recalculate", "Compare with the last review", "Write the draft", "Rewrite the draft if
+   * needed", "Save the draft", "Wait for approval", "Publish". */
   label: string;
   status: StepStatus;
+  /** "queued", "running", "done", "failed", "waiting for approval" or "skipped". */
+  statusLabel: string;
 }
 
+/** The weekly review panel (Requirements 13.3, 13.5, 13.11 and 13.14). */
 export interface ReviewView {
   reviewId: string;
   status: ReviewStatus;
+  /** "Running", "Waiting for approval", "Published", "Rejected", "Expired", "Failed" or "Discarded". */
+  statusLabel: string;
+  /** One plain sentence about where the review stands, such as "The review stopped at "Write the draft". Nothing was
+   * published." */
+  text: string;
+  /** True when the weekly schedule started the run. */
+  scheduled: boolean;
+  createdAt: EpochMs;
+  /** The day the run started, "Wed Dec 9". */
+  createdAtLabel: string;
+  /** Every step in order, each queued until the workflow reports it. */
   steps: StepView[];
-  /** The draft, once the draft step is done. */
+  /** The draft, once it is saved. The client shows it in an editable text area while `canApprove` is true. */
   draft?: string;
   /** True when the draft is the code-written template rather than model text. */
   usedTemplate?: boolean;
+  /** "This draft was written from the calculated results, without the model.", when `usedTemplate`. */
+  draftNote?: string;
+  /** The approved text, once the review is published. */
+  finalText?: string;
+  publishedAt?: EpochMs;
+  publishedAtLabel?: string;
+  /** The step that failed, when `status` is "failed". */
+  failedStep?: ReviewStepId;
+  /** True while the draft waits for Approve or Reject. */
+  canApprove: boolean;
+  /** True once the run has ended, so Run weekly review starts a new one (the Run again button after a failure). */
+  canRunAgain: boolean;
+  /** The longest final text Approve accepts: 4,000 characters. */
+  maxFinalChars: number;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -573,8 +622,11 @@ export interface CallableArgs {
   discardCard: { cardId: string };
   manualCard: undefined;
   applyOption: { buildId: string; optionId: string };
+  /** Starts a review, or shows the one that is running or waiting for approval (Requirements 13.1 to 13.3). */
   runReview: undefined;
+  /** Only for the review waiting for approval. `finalText` is the edited draft: 1 to 4,000 characters, not blank. */
   approveReview: { reviewId: string; finalText: string };
+  /** Only for the review waiting for approval. The last approved review stays the baseline (Requirement 13.13). */
   rejectReview: { reviewId: string };
   setSchedule: { on: boolean };
   getChat: undefined;

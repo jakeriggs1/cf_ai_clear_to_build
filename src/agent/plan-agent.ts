@@ -35,22 +35,72 @@
 // - A callback is the name of a public method (`keyof this`), called as `method(payload, schedule)`.
 // - `destroy()` drops every table, deletes the alarm and all storage, then aborts the instance. The SDK documents it
 //   as safe to call from a scheduled callback.
+//
+// The weekly review (Requirement 13), checked against agents 0.35.1:
+// - `runWorkflow(bindingName, params, { id?, metadata?, agentBinding? })` creates the instance, records it in the
+//   SDK's own table (cf_agents_workflows) and resolves to the instance id. Its callbacks and `this.agent` in the
+//   workflow reach this agent through `agentBinding` (else the binding found from the class name) and the agent's
+//   name. Passing "PlanAgent" explicitly keeps that working even if a bundler renamed the class.
+// - `approveWorkflow(id, { reason?, metadata? })` and `rejectWorkflow(id, { reason? })` send the "approval" event
+//   that waitForApproval waits for; a rejection makes it report the reason through onWorkflowError and then throw.
+//   `terminateWorkflow(id)` stops an instance (not supported under `wrangler dev`). All three need the instance in
+//   the SDK's table.
+// - `getWorkflowStatus(bindingName, id)` asks the Workflows service; `getWorkflow(id)` reads the SDK's table.
+// - Callbacks: `onWorkflowProgress(workflowName, instanceId, progress)`, `onWorkflowComplete(workflowName,
+//   instanceId, result?)` and `onWorkflowError(workflowName, instanceId, error)`; workflowName is the binding name.
+//   Progress is not durable and may repeat; complete comes only from the workflow's `step.reportComplete`.
+// - Public async methods reached over Durable Object RPC run after the SDK has started the agent.
 
 import { Agent, callable, getCurrentAgent } from "agents";
 import type { Connection, ConnectionContext, Schedule } from "agents";
 import { z } from "zod";
 
-import type { ModelRunner } from "../ai/client";
+import type { Ledger, ModelRunner, UsageRecord } from "../ai/client";
 import { runnerFor } from "../ai/stub";
-import { currentAvailability, releaseOpenReservations } from "./budget";
-import { applyCard, discardCard, editCard, explainFix, explainOptionsOnce, manualCard, sendMessage } from "./chat";
+import {
+  availabilityAfter,
+  budgetLedger,
+  currentAvailability,
+  GLOBAL_BUDGET_NAME,
+  parseVisitorBudget,
+  quotaPause,
+  recordCall,
+  releaseOpenReservations,
+} from "./budget";
+import type { CallOutcome } from "./budget";
+import {
+  applyCard,
+  discardCard,
+  editCard,
+  explainFix,
+  explainOptionsOnce,
+  manualCard,
+  RATE_LIMIT_RETRY_SEC,
+  sendMessage,
+  turnAllowed,
+} from "./chat";
 import type { ChatHost } from "./chat";
+import {
+  activeWithin,
+  applyProgress,
+  endedSteps,
+  endingOf,
+  isActiveStatus,
+  isFinalText,
+  parseProgress,
+  queuedSteps,
+  reviewSnapshotFrom,
+  reviewView,
+  stepsForStatus,
+} from "./review";
+import type { ReviewEnding } from "./review";
 import {
   activeReview,
   addLotEvents,
   clearPlanData,
   createTables,
   getMeta,
+  getReview,
   getUsageRow,
   inTransaction,
   insertDecision,
@@ -66,7 +116,7 @@ import {
   setMeta,
   updateReview,
 } from "./store";
-import type { DecisionRecord } from "./store";
+import type { DecisionRecord, ReviewRecord } from "./store";
 import {
   buildDiffViews,
   CHAT_HISTORY,
@@ -95,9 +145,25 @@ import type {
   EpochMs,
   ErrorCode,
   ScheduleView,
+  StepView,
   UsageReport,
 } from "../shared/protocol";
-import { formatDateShort } from "../text/format";
+import { formatDateShort, formatQty } from "../text/format";
+import { rateLimitNotice } from "../text/templates";
+import {
+  instanceIdFor,
+  MAX_FINAL_TEXT_CHARS,
+  PLAN_AGENT_BINDING,
+  REJECT_REASON,
+  REVIEW_WORKFLOW_BINDING,
+  reviewIdOf,
+} from "../workflow/review-types";
+import type {
+  PublishOutcome,
+  ReviewDraftRecord,
+  ReviewParams,
+  ReviewSnapshot,
+} from "../workflow/review-types";
 
 /** What the agent keeps on each WebSocket connection: a hash prefix of the client IP, never the IP itself. */
 export interface ConnectionInfo {
@@ -143,6 +209,23 @@ const SCHEDULE_MS = SCHEDULE_DAYS * DAY_MS;
 
 const SetScheduleArgs = z.strictObject({ on: z.boolean() });
 
+// The review callables' arguments. A review id is a UUID; 64 characters leaves room without accepting long input.
+const ReviewIdSchema = z.string().min(1).max(64);
+const ApproveReviewArgs = z.strictObject({
+  reviewId: ReviewIdSchema,
+  finalText: z.string().min(1).max(MAX_FINAL_TEXT_CHARS).refine(isFinalText),
+});
+const RejectReviewArgs = z.strictObject({ reviewId: ReviewIdSchema });
+
+/** What approveReview and rejectReview answer for a review that isn't waiting for a decision. */
+export const REVIEW_NOT_WAITING_TEXT = "This review is no longer waiting for approval.";
+
+// The endings markReview records. A publish goes through publishReview.
+const REVIEW_ENDINGS: ReadonlySet<string> = new Set(["rejected", "expired", "failed"]);
+
+// A Workflow instance status after which the instance will never call the agent again.
+const ENDED_INSTANCE: ReadonlySet<string> = new Set(["complete", "errored", "terminated"]);
+
 /**
  * When the idle check for an activity at `lastActivityAt` runs: IDLE_DAYS later, rounded up to a whole second. The
  * SDK stores schedule times in whole seconds, rounded down, which could otherwise run the check just before the
@@ -160,11 +243,6 @@ function scheduleOn(nextRunMs: EpochMs): ScheduleView {
 
 function refusal(code: ErrorCode, message: string): Ack {
   return { ok: false, code, message };
-}
-
-/** The answer of a callable that a later task fills in. */
-function notAvailableYet(): Ack {
-  return refusal("BAD_INPUT", "Not available yet.");
 }
 
 function errorName(error: unknown): string {
@@ -481,24 +559,107 @@ export class PlanAgent extends Agent<Env, ClientState> {
     return OK;
   }
 
-  // The review callables below are filled in by task 10. They are declared now so the client protocol is complete.
-
-  /** Task 10: start the weekly review. */
+  /**
+   * Run weekly review (Requirements 13.1 to 13.3). While a review is running or waiting for approval, no other starts:
+   * the answer is ok and `state.review` shows that one. Otherwise a new Review_Workflow instance starts. A review
+   * whose instance has already ended without telling the agent is marked failed first, so it can't block new ones.
+   * Starting one takes a model turn from both turn limiters, because its draft calls the model.
+   */
   @callable()
   async runReview(): Promise<Ack> {
-    return notAvailableYet();
+    this.markActivity();
+    if (this.state.busy !== null) return refusal("BUSY", "Another action is still running. Try again in a moment.");
+    if (!getMeta(this.ctx.storage.sql).hasPlan) {
+      return refusal("NO_PLAN", "There is no plan yet. Load the sample first.");
+    }
+
+    const active = await this.settleActiveReview();
+    if (active !== null) {
+      this.showReview(active, this.stepsOf(active));
+      return OK;
+    }
+    if (!(await turnAllowed(this.chatHost()))) {
+      log("review_rate_limited", { v: this.name, code: "RATE_LIMITED" });
+      return {
+        ok: false,
+        code: "RATE_LIMITED",
+        message: rateLimitNotice(RATE_LIMIT_RETRY_SEC),
+        retryAfterSec: RATE_LIMIT_RETRY_SEC,
+      };
+    }
+    return this.startReview(false);
   }
 
-  /** Task 10: approve the review draft. */
+  /**
+   * Approve (Requirement 13.12): only for the review waiting for approval, with the planner's final text of 1 to
+   * 4,000 characters. The final text is stored, then sent as the approval's metadata; the workflow's publish step
+   * stores the review as the new baseline. If the approval can't be sent, the review waits again.
+   */
   @callable()
-  async approveReview(_args: CallableArgs["approveReview"]): Promise<Ack> {
-    return notAvailableYet();
+  async approveReview(args: CallableArgs["approveReview"]): Promise<Ack> {
+    const parsed = ApproveReviewArgs.safeParse(args);
+    if (!parsed.success) {
+      return refusal(
+        "BAD_INPUT",
+        `Approve takes { reviewId: string, finalText: string }, with 1 to ${formatQty(MAX_FINAL_TEXT_CHARS)} ` +
+          "characters of text.",
+      );
+    }
+    this.markActivity();
+    const { reviewId, finalText } = parsed.data;
+    const sql = this.ctx.storage.sql;
+    const review = getReview(sql, reviewId);
+    if (review === null) return refusal("UNKNOWN_REVIEW", "That review is not in this plan.");
+    if (review.status !== "waiting" || review.instanceId === null) return refusal("STALE", REVIEW_NOT_WAITING_TEXT);
+
+    // From here the review is publishing, so a second Approve or a Reject from another tab is refused.
+    const waitingSteps = this.stepsOf(review);
+    updateReview(sql, reviewId, { status: "running", finalText });
+    this.showReview(this.reviewRecord(reviewId), applyProgress(waitingSteps, { step: "approval", status: "complete" }));
+    try {
+      await this.approveWorkflow(review.instanceId, { metadata: { finalText } });
+    } catch (error) {
+      logError("review_approve_failed", { v: this.name, code: errorName(error) });
+      // Only a review that is still publishing goes back to waiting; one the workflow already moved on stays.
+      const now = getReview(sql, reviewId);
+      if (now !== null && now.status === "running") {
+        updateReview(sql, reviewId, { status: "waiting", finalText: null });
+        this.showReview(this.reviewRecord(reviewId), waitingSteps);
+      }
+      return refusal("INTERNAL", "The approval could not be sent. Try again.");
+    }
+    log("review_approved", { v: this.name });
+    return OK;
   }
 
-  /** Task 10: reject the review draft. */
+  /**
+   * Reject (Requirement 13.13): only for the review waiting for approval. The review is stored as rejected at once
+   * and the baseline is kept. The rejection is then sent to the workflow; if that fails, the instance is stopped
+   * instead, and if that fails too, it ends by itself at the approval timeout, with no effect on a rejected review.
+   */
   @callable()
-  async rejectReview(_args: CallableArgs["rejectReview"]): Promise<Ack> {
-    return notAvailableYet();
+  async rejectReview(args: CallableArgs["rejectReview"]): Promise<Ack> {
+    const parsed = RejectReviewArgs.safeParse(args);
+    if (!parsed.success) return refusal("BAD_INPUT", "Reject takes { reviewId: string }.");
+    this.markActivity();
+    const { reviewId } = parsed.data;
+    const review = getReview(this.ctx.storage.sql, reviewId);
+    if (review === null) return refusal("UNKNOWN_REVIEW", "That review is not in this plan.");
+    if (review.status !== "waiting" || review.instanceId === null) return refusal("STALE", REVIEW_NOT_WAITING_TEXT);
+
+    this.endReview(review, "rejected");
+    try {
+      await this.rejectWorkflow(review.instanceId, { reason: REJECT_REASON });
+    } catch (error) {
+      logError("review_reject_failed", { v: this.name, code: errorName(error) });
+      try {
+        await this.terminateWorkflow(review.instanceId);
+      } catch (stopError) {
+        log("review_terminate_failed", { v: this.name, code: errorName(stopError) });
+      }
+    }
+    log("review_rejected", { v: this.name });
+    return OK;
   }
 
   /**
@@ -561,8 +722,197 @@ export class PlanAgent extends Agent<Env, ClientState> {
     // The SDK moves the schedule's next run to one interval after this run returns.
     this.refresh({ schedule: scheduleOn(Date.now() + SCHEDULE_MS) });
     log("scheduled_review", { v: this.name });
-    // Task 10.1 wires the review in here: it starts a Review_Workflow with `scheduled: true`, which uses the template
-    // draft and makes no model call when the visitor has had no activity for 7 days (Requirement 14.3).
+    // A Review_Workflow with `scheduled: true`, unless one is running or waiting for approval. It uses the template
+    // draft and makes no model call when the visitor has had no activity for 7 days (Requirement 14.3). No turn
+    // limiter applies: the schedule is not a visitor turn, and it runs once a week.
+    try {
+      if ((await this.settleActiveReview()) !== null) return;
+      const started = await this.startReview(true);
+      if (!started.ok) log("scheduled_review_not_started", { v: this.name, code: started.code });
+    } catch (error) {
+      logError("scheduled_review_failed", { v: this.name, code: errorName(error) });
+    }
+  }
+
+  // -------------------------------------------------------------------------------------------------------------
+  // The Review_Workflow's calls into the agent
+  //
+  // Durable Object RPC from src/workflow/review-workflow.ts. They are public so the workflow's `this.agent` stub can
+  // call them, and they are not callables, so a browser can't: the WebSocket protocol only runs `@callable()`
+  // methods, and the Worker passes HTTP only to the SDK's request handler, which answers 404. Each one is async, so
+  // the SDK starts the agent (onStart) before running it on a cold instance. None of them is visitor activity.
+  // Each checks that the review is still the active one, so a workflow left running after Reset or Load sample
+  // changes nothing.
+  // -------------------------------------------------------------------------------------------------------------
+
+  /** The snapshot step: the plan, today and the baseline, or null when the review is no longer starting. */
+  async reviewSnapshot(reviewId: string): Promise<ReviewSnapshot | null> {
+    if (typeof reviewId !== "string") throw new TypeError("reviewSnapshot takes a review id");
+    return reviewSnapshotFrom(this.ctx.storage.sql, reviewId, Date.now());
+  }
+
+  /**
+   * Reserves Neurons for the draft's model call on the visitor's ledger and the global one, as the chat does. While
+   * Workers AI's daily allowance is used up, the reservation is refused, so no call is made (Requirement 16.5).
+   */
+  async reserveAi(estimate: number): Promise<Awaited<ReturnType<Ledger["reserve"]>>> {
+    if (typeof estimate !== "number" || !Number.isFinite(estimate) || estimate < 0) {
+      throw new RangeError("reserveAi takes a non-negative number of Neurons");
+    }
+    const paused = quotaPause(this.state.ai, Date.now());
+    if (paused !== null) return { ok: false, reason: "budget", resetsAt: paused };
+    return this.reviewLedger().reserve(estimate);
+  }
+
+  /** Settles a reservation made by reserveAi with the Neurons the call used. */
+  async settleAi(reservationId: string, actualNeurons: number): Promise<void> {
+    if (typeof reservationId !== "string" || reservationId.length > 64) throw new TypeError("Bad reservation id");
+    if (typeof actualNeurons !== "number" || !Number.isFinite(actualNeurons) || actualNeurons < 0) {
+      throw new RangeError("settleAi takes a non-negative number of Neurons");
+    }
+    await this.reviewLedger().settle(reservationId, actualNeurons);
+  }
+
+  /**
+   * Records the draft call's numbers (no text) in the call log, and updates whether model-written text is available,
+   * as after a chat call. A refusal while Workers AI's allowance is used up keeps the "quota" notice.
+   */
+  async recordAiCall(usage: UsageRecord | null, outcome: CallOutcome): Promise<void> {
+    const sql = this.ctx.storage.sql;
+    const now = Date.now();
+    recordCall(sql, usage ?? undefined, todayUtc(now));
+    const current = this.state.ai;
+    if (!outcome.ok && outcome.reason === "budget" && quotaPause(current, now) !== null) return;
+    const next = availabilityAfter(current, outcome, now);
+    if (JSON.stringify(next) !== JSON.stringify(current)) this.setState({ ...this.state, ai: next });
+  }
+
+  /**
+   * The save-draft step: stores the draft, the result it compared, the what-changed list and the asks, and shows the
+   * draft with Approve and Reject (Requirement 13.11). True when the draft is saved, now or before (a retried step);
+   * false when the review is no longer active.
+   */
+  async saveReviewDraft(reviewId: string, draft: ReviewDraftRecord): Promise<boolean> {
+    if (typeof draft?.text !== "string" || typeof draft.usedTemplate !== "boolean") {
+      throw new TypeError("saveReviewDraft takes { text, usedTemplate, result, diffs, asks }");
+    }
+    const sql = this.ctx.storage.sql;
+    const review = getReview(sql, reviewId);
+    if (review === null || !isActiveStatus(review.status)) return false;
+    if (review.draftText !== null) return true;
+
+    updateReview(sql, reviewId, {
+      status: "waiting",
+      draftText: draft.text,
+      usedTemplate: draft.usedTemplate,
+      result: draft.result,
+      diff: draft.diffs,
+      asks: draft.asks,
+    });
+    const steps = applyProgress(this.stepsOf(review), { step: "approval", status: "waiting" });
+    this.showReview(this.reviewRecord(reviewId), steps);
+    log("review_drafted", { v: this.name, kind: draft.usedTemplate ? "template" : "model" });
+    return true;
+  }
+
+  /**
+   * The publish step (Requirements 13.12 and 13.16): stores the review as published with its final text and the plan's
+   * result now, which makes it the baseline for "What changed since last review". The final text is the approval's,
+   * else the one stored at Approve, else the draft. Idempotent by review id: a retried step finds it published.
+   */
+  async publishReview(reviewId: string, finalText: string | null): Promise<PublishOutcome> {
+    const sql = this.ctx.storage.sql;
+    const review = getReview(sql, reviewId);
+    if (review === null) return "inactive";
+    if (review.status === "published") return "published";
+    if (!isActiveStatus(review.status) || review.draftText === null) return "inactive";
+
+    const text = isFinalText(finalText)
+      ? finalText
+      : isFinalText(review.finalText)
+        ? review.finalText
+        : review.draftText;
+    const now = Date.now();
+    const plan = loadPlan(sql);
+    updateReview(sql, reviewId, {
+      status: "published",
+      publishedAt: now,
+      finalText: text,
+      ...(plan === null ? {} : { result: calculate(plan, todayUtc(now)) }),
+    });
+    // The new baseline changes the since-review and memory panels, so the plan views are rebuilt with the review.
+    const steps = endedSteps(this.stepsOf(review), "published");
+    this.refresh({ review: reviewView(this.reviewRecord(reviewId), steps, this.scheduledOf(review)) });
+    log("review_published", { v: this.name, kind: review.usedTemplate ? "template" : "model" });
+    return "published";
+  }
+
+  /**
+   * Records how a review ended without a publish: rejected, expired (Requirement 13.15) or failed. True when it
+   * changed the review; false when the review had already ended.
+   */
+  async markReview(reviewId: string, status: "rejected" | "expired" | "failed"): Promise<boolean> {
+    if (!REVIEW_ENDINGS.has(status)) throw new TypeError("markReview takes rejected, expired or failed");
+    const review = getReview(this.ctx.storage.sql, reviewId);
+    if (review === null || !isActiveStatus(review.status)) return false;
+    this.endReview(review, status);
+    return true;
+  }
+
+  /** True when the visitor had activity in the last `days` days. */
+  async isActiveWithin(days: number): Promise<boolean> {
+    if (typeof days !== "number" || !Number.isFinite(days) || days < 0) throw new RangeError("Bad number of days");
+    return activeWithin(getMeta(this.ctx.storage.sql).lastActivityAt, days, Date.now());
+  }
+
+  // -------------------------------------------------------------------------------------------------------------
+  // Workflow callbacks
+  //
+  // The SDK calls these when a workflow this agent started reports progress, completes or fails. Each one ignores
+  // other workflows, unknown instances and reviews that have already ended (after Reset, Requirement 2.8).
+  // -------------------------------------------------------------------------------------------------------------
+
+  /** Moves the review's step list forward (Requirement 13.5). */
+  override async onWorkflowProgress(workflowName: string, instanceId: string, progress: unknown): Promise<void> {
+    if (workflowName !== REVIEW_WORKFLOW_BINDING) return;
+    const parsed = parseProgress(progress);
+    const review = this.reviewForInstance(instanceId);
+    if (parsed === null || review === null || !isActiveStatus(review.status)) return;
+    this.showReview(review, applyProgress(this.stepsOf(review), parsed));
+  }
+
+  /**
+   * A workflow that ended with an error (Requirement 13.14). A step failed after its retries: the review is marked
+   * failed, with that step failed, and nothing is published. While the review waits for approval, the only error
+   * reported is the rejection that waitForApproval reports, so that one marks it rejected. The error text is not
+   * logged or stored.
+   */
+  override async onWorkflowError(workflowName: string, instanceId: string, _error: string): Promise<void> {
+    if (workflowName !== REVIEW_WORKFLOW_BINDING) return;
+    const review = this.reviewForInstance(instanceId);
+    if (review === null || !isActiveStatus(review.status)) return;
+    const approval = this.stepsOf(review).find((s) => s.id === "approval");
+    const ending: ReviewEnding = review.status === "waiting" && approval?.status === "waiting" ? "rejected" : "failed";
+    this.endReview(review, ending);
+  }
+
+  /**
+   * A workflow that ended by calling reportComplete. Every ending records itself first, so the review has normally
+   * ended; the panel is brought up to date. A review still active here ended without a record, so it is marked
+   * failed, and Run weekly review can start a new one.
+   */
+  override async onWorkflowComplete(workflowName: string, instanceId: string, _result?: unknown): Promise<void> {
+    if (workflowName !== REVIEW_WORKFLOW_BINDING) return;
+    const review = this.reviewForInstance(instanceId);
+    if (review === null) return;
+    if (isActiveStatus(review.status)) {
+      this.endReview(review, "failed");
+      return;
+    }
+    const ending = endingOf(review.status);
+    if (ending !== null && this.state.review?.reviewId === review.id) {
+      this.showReview(review, endedSteps(this.stepsOf(review), ending));
+    }
   }
 
   /**
@@ -699,6 +1049,132 @@ export class PlanAgent extends Agent<Env, ClientState> {
     const { lastActivityAt } = getMeta(sql);
     const check = await this.schedule(idleCheckAt(lastActivityAt ?? Date.now()), "idleCheck");
     setMeta(sql, { idleScheduleId: check.id });
+  }
+
+  // -------------------------------------------------------------------------------------------------------------
+  // The weekly review
+  // -------------------------------------------------------------------------------------------------------------
+
+  /**
+   * The review that is running or waiting for approval, or null. When the Workflows service says that review's
+   * instance has already ended (its error report to the agent is best effort and can be lost), it is marked failed
+   * and null is returned. A status that can't be read keeps the review active.
+   */
+  private async settleActiveReview(): Promise<ReviewRecord | null> {
+    const sql = this.ctx.storage.sql;
+    const active = activeReview(sql);
+    if (active === null || active.instanceId === null) return active;
+    let ended = false;
+    try {
+      const status = await this.getWorkflowStatus(REVIEW_WORKFLOW_BINDING, active.instanceId);
+      ended = ENDED_INSTANCE.has(status.status);
+    } catch (error) {
+      log("review_status_failed", { v: this.name, code: errorName(error) });
+    }
+    if (!ended) return getReview(sql, active.id);
+    const now = getReview(sql, active.id);
+    if (now !== null && isActiveStatus(now.status)) {
+      log("review_instance_ended", { v: this.name, status: now.status });
+      this.endReview(now, "failed");
+    }
+    return activeReview(sql);
+  }
+
+  /**
+   * Starts a review: stores it as running with its instance id, shows every step queued, and starts the
+   * Review_Workflow. The check for an active review and the insert run with no await between them, so two calls at
+   * once can't both start one (Requirement 13.2). The instance id is chosen here, before the instance exists, so the
+   * first progress report already finds its review. If the instance can't be created, the review is marked failed.
+   */
+  private async startReview(scheduled: boolean): Promise<Ack> {
+    const sql = this.ctx.storage.sql;
+    if (!getMeta(sql).hasPlan) return refusal("NO_PLAN", "There is no plan yet. Load the sample first.");
+    const active = activeReview(sql);
+    if (active !== null) {
+      this.showReview(active, this.stepsOf(active));
+      return OK;
+    }
+
+    const reviewId = crypto.randomUUID();
+    const instanceId = instanceIdFor(reviewId);
+    insertReview(sql, { id: reviewId, instanceId, status: "running", createdAt: Date.now() });
+    this.showReview(this.reviewRecord(reviewId), queuedSteps(), scheduled);
+    const params: ReviewParams = { reviewId, scheduled };
+    try {
+      await this.runWorkflow(REVIEW_WORKFLOW_BINDING, params, {
+        id: instanceId,
+        metadata: { reviewId, scheduled },
+        agentBinding: PLAN_AGENT_BINDING,
+      });
+    } catch (error) {
+      logError("review_start_failed", { v: this.name, code: errorName(error) });
+      const review = getReview(sql, reviewId);
+      if (review !== null && isActiveStatus(review.status)) this.endReview(review, "failed");
+      return refusal("INTERNAL", "The weekly review could not be started. Try again.");
+    }
+    log("review_started", { v: this.name, kind: scheduled ? "scheduled" : "manual" });
+    return OK;
+  }
+
+  /** Stores how a review ended and shows it, with its steps settled for that ending. */
+  private endReview(review: ReviewRecord, ending: Exclude<ReviewEnding, "published">): void {
+    const steps = endedSteps(this.stepsOf(review), ending);
+    updateReview(this.ctx.storage.sql, review.id, { status: ending });
+    this.showReview(this.reviewRecord(review.id), steps);
+    log("review_ended", { v: this.name, status: ending, step: steps.find((s) => s.status === "failed")?.id ?? "" });
+  }
+
+  /** A stored review that must exist: one this agent just read or wrote. */
+  private reviewRecord(reviewId: string): ReviewRecord {
+    const review = getReview(this.ctx.storage.sql, reviewId);
+    if (review === null) throw new Error("The review is missing");
+    return review;
+  }
+
+  /** The review a workflow instance runs: its id is in the instance id (instanceIdFor). Null for any other id. */
+  private reviewForInstance(instanceId: string): ReviewRecord | null {
+    const reviewId = reviewIdOf(instanceId);
+    const review = reviewId === null ? null : getReview(this.ctx.storage.sql, reviewId);
+    return review !== null && review.instanceId === instanceId ? review : null;
+  }
+
+  /** The review's steps as shown, or the steps its status implies when the panel shows another review. */
+  private stepsOf(review: ReviewRecord): StepView[] {
+    const shown = this.state.review;
+    if (shown === null || shown.reviewId !== review.id) return stepsForStatus(review.status);
+    return shown.steps.map((s) => ({ ...s }));
+  }
+
+  /** Whether the schedule started the review: from the panel, else from the metadata runWorkflow stored. */
+  private scheduledOf(review: ReviewRecord): boolean {
+    const shown = this.state.review;
+    if (shown !== null && shown.reviewId === review.id) return shown.scheduled;
+    if (review.instanceId === null) return false;
+    try {
+      return this.getWorkflow(review.instanceId)?.metadata?.scheduled === true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Shows a review in the panel. A review older than the one shown is left out of it: only the newest run is shown.
+   * The state is only written when the panel changed.
+   */
+  private showReview(review: ReviewRecord, steps: readonly StepView[], scheduled?: boolean): void {
+    const shown = this.state.review;
+    if (shown !== null && shown.reviewId !== review.id && shown.createdAt > review.createdAt) return;
+    const view = reviewView(review, steps, scheduled ?? this.scheduledOf(review));
+    if (JSON.stringify(view) !== JSON.stringify(shown)) this.setState({ ...this.state, review: view });
+  }
+
+  /** The Ledger the review's draft calls are charged to: the visitor's ledger and the global BudgetCounter. */
+  private reviewLedger(): Ledger {
+    return budgetLedger({
+      sql: this.ctx.storage.sql,
+      global: this.env.BUDGET.getByName(GLOBAL_BUDGET_NAME),
+      visitorBudget: parseVisitorBudget(this.env.VISITOR_DAILY_NEURONS),
+    });
   }
 
   /**
