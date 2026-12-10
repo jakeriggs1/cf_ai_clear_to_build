@@ -824,8 +824,8 @@ export function decisionText(d: DecisionRecord, plan: Plan): string {
   return `Put ${d.buildId} first in line for ${action.partId} in ${partnerCity(plan, action.partnerId)}.`;
 }
 
-// The option action stored in a decision's details, or null when the details don't hold one.
-function decisionAction(details: unknown): OptionAction | null {
+/** The option action stored in a decision's details, or null when the details don't hold one. */
+export function decisionAction(details: unknown): OptionAction | null {
   if (typeof details !== "object" || details === null || !("action" in details)) return null;
   const action = (details as { action: unknown }).action;
   if (typeof action !== "object" || action === null) return null;

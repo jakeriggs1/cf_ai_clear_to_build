@@ -644,7 +644,13 @@ export interface ChatMessage {
   };
 }
 
-/** A piece of streamed assistant text. The client appends `delta` to the message with `messageId`. */
+/**
+ * A piece of streamed assistant text (an answer or an explanation). The client appends `delta` to the message with
+ * `messageId`; the first delta for an id it hasn't seen starts a new assistant message at the end of the chat. Pieces
+ * are gathered on the server and sent once about 40 characters have built up, or 50 ms after the first unsent one.
+ * The stream ends with a "chat-final" or "chat-replaced" for the same id, whose stored text replaces the streamed
+ * text: the full answer, the template explanation, or the model-unavailable notice.
+ */
 export interface ChatDeltaMessage {
   type: "chat-delta";
   messageId: string;
@@ -657,10 +663,14 @@ export interface ChatFinalMessage {
   message: ChatMessage;
 }
 
-/** An explanation that failed the fact check, replaced by the template text. */
+/** An explanation that failed the fact check, replaced by the template text (Requirement 10.5). `message.meta.replaced`
+ * is true. */
 export interface ChatReplacedMessage {
   type: "chat-replaced";
   message: ChatMessage;
+  /** The notice to show with it: "The written explanation used numbers that are not in the plan, so it was replaced
+   * with the calculated summary." */
+  notice: string;
 }
 
 /** A plain notice, such as the model-unavailable or rate-limit notice. */

@@ -30,7 +30,7 @@ import { z } from "zod";
 import type { ModelRunner } from "../ai/client";
 import { runnerFor } from "../ai/stub";
 import { currentAvailability, releaseOpenReservations } from "./budget";
-import { applyCard, discardCard, editCard, manualCard, sendMessage } from "./chat";
+import { applyCard, discardCard, editCard, explainOptionsOnce, manualCard, sendMessage } from "./chat";
 import type { ChatHost } from "./chat";
 import {
   activeReview,
@@ -118,6 +118,32 @@ export class PlanAgent extends Agent<Env, ClientState> {
    * Tests may set a scripted stub here through runInDurableObject. It is not a callable, so browsers can't reach it.
    */
   modelRunner: ModelRunner | null = null;
+
+  /** Work still running after the callable that started it returned, such as an options explanation. */
+  private readonly background = new Set<Promise<void>>();
+
+  /**
+   * Resolves once all background work started so far has finished. Tests call it through runInDurableObject. It is
+   * not a callable, so browsers can't reach it.
+   */
+  async whenIdle(): Promise<void> {
+    while (this.background.size > 0) await Promise.allSettled([...this.background]);
+  }
+
+  /**
+   * Lets `task` run on after the current callable returns. It is passed to `ctx.waitUntil`, which keeps the Durable
+   * Object from being evicted until it settles (https://developers.cloudflare.com/durable-objects/api/state/). A
+   * failure is logged, never thrown.
+   */
+  private inBackground(task: Promise<unknown> | null): void {
+    if (task === null) return;
+    const tracked: Promise<void> = task
+      .then(() => undefined)
+      .catch((error: unknown) => logError("background_failed", { v: this.name, code: errorName(error) }))
+      .finally(() => this.background.delete(tracked));
+    this.background.add(tracked);
+    this.ctx.waitUntil(tracked);
+  }
 
   /** Clients can't write the state directly; only the agent's own setState passes (Requirement 15). */
   override validateStateChange(_nextState: ClientState, source: Connection | "server"): void {
@@ -233,7 +259,9 @@ export class PlanAgent extends Agent<Env, ClientState> {
 
   /**
    * Shows one build's detail (Requirement 6) and, for a Short build, its fix options (Requirement 11.1). Null clears
-   * the selection.
+   * the selection. For a Short build with options, the options explanation then streams into the chat in the
+   * background, once per option set (Requirement 11.11, explainOptionsOnce in ./chat), so this returns without
+   * waiting for the model.
    */
   @callable()
   async selectBuild(args: CallableArgs["selectBuild"]): Promise<Ack> {
@@ -248,6 +276,14 @@ export class PlanAgent extends Agent<Env, ClientState> {
       if (!plan.builds.some((b) => b.id === buildId)) return refusal("UNKNOWN_BUILD", "That build is not in the plan.");
     }
     this.refresh({}, buildId);
+    if (buildId !== null) {
+      try {
+        this.inBackground(explainOptionsOnce(this.chatHost(), buildId));
+      } catch (error) {
+        // The build and its options are shown; only the written explanation is missing.
+        logError("explain_options_failed", { v: this.name, code: errorName(error) });
+      }
+    }
     return OK;
   }
 

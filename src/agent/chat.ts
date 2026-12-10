@@ -1,5 +1,6 @@
-// The chat pipeline (see "Chat pipeline" in the design): reading a pasted update into a change card, and the card's
-// Edit, Apply and Discard (Requirements 7, 8, 16.3, 17.2 to 17.6 and 20.2 to 20.3).
+// The chat pipeline (see "Chat pipeline" in the design): reading a pasted update into a change card, the card's
+// Edit, Apply and Discard, streamed answers to questions, and the streamed explanations of an applied change, of a
+// build's fix options and of an applied fix (Requirements 7 to 11.11, 16, 17.2 to 17.6, 20.2, 20.3 and 21.1).
 //
 // What sendMessage does with one message, in order:
 // 1. Size. A message over MAX_INPUT_CHARS (4,000) is refused with INPUT_TOO_LONG, and an empty one with BAD_INPUT.
@@ -8,17 +9,33 @@
 // 3. Turn limits. One turn of TURN_VISITOR_LIMITER (key "v:" + Visitor_Id) and one of TURN_IP_LIMITER (key "ip:" +
 //    the connection's IP hash, or "ip:none" with no connection). Over either, the message is stored, a notice is
 //    broadcast, and the answer is RATE_LIMITED with retryAfterSec 60. The model is not called.
-// 4. The message is stored and broadcast, any pending card is discarded (Requirement 8.3), and `busy` is "thinking".
+// 4. The message is stored and broadcast, and `busy` is "thinking".
 // 5. Route and extract: one JSON-mode call returns kind (update, question or other) and the changes. An update's
 //    changes go through validateChanges. If the answer fails the schema or a plan check, the model is asked once
 //    more with the errors (Requirement 7.11). An ambiguous lot is not sent back: which lot is meant is the planner's
 //    question, and a retry would invite the model to guess.
-// 6. An update whose changes match more than one open lot gets a message listing the lots, and no card (Requirement
-//    7.13). Any other update becomes a pending change card. When the final answer still fails a check, the card names
-//    each failed check and Apply is off until an edit passes them (Requirement 7.12).
-// 7. A question goes to answerQuestion (task 9.5 fills it in), and anything else gets the short help text.
+// 6. Only a message read as an update discards a pending card (Requirement 8.3); a question or any other message
+//    leaves it in place. An update whose changes match more than one open lot gets a message listing the lots, and
+//    no card (Requirement 7.13). Any other update becomes a pending change card. When the final answer still fails a
+//    check, the card names each failed check and Apply is off until an edit passes them (Requirement 7.12).
+// 7. A question gets a streamed answer written from a facts object (answerQuestion, below). Anything else gets the
+//    short help text.
 // 8. When the model is unavailable (budget, quota, timeout or error), or neither answer could be read, the planner
 //    gets the notice and an empty change card to fill in by hand, checked by the same plan checks (Requirement 16.3).
+//    A card that is already pending is kept instead, since the message was never read as an update.
+//
+// Answers and explanations (Requirements 9.1, 10, 11.11, 16.1, 16.2 and 21.1):
+// - The model only ever reads a facts object built by code (src/ai/facts.ts). A question's lookup ids are its
+//   read-only tool: filterLookup keeps the ids the plan has, and every other id goes into the facts as
+//   `not_in_plan`, so the model is told what doesn't exist instead of guessing (Requirements 9.2 to 9.4 and 20.2).
+// - The reply is stored first as an empty assistant message. Its pieces go to every tab as "chat-delta" messages,
+//   gathered into about 40 characters or 50 ms each, and the stored text is broadcast at the end as "chat-final".
+// - The full text then goes through the Fact_Checker. An answer that fails keeps its text and gets
+//   `meta.unverifiedNumbers` (Requirement 10.6). An explanation that fails is replaced by the template text, with
+//   `meta.replaced` and the replaced notice in a "chat-replaced" message (Requirement 10.5).
+// - An explanation is its own model turn, so it takes a turn from both limiters first. When a turn limit, the budget
+//   or the model refuses it, the template text is posted with one notice line. An answer that can't be written is
+//   replaced by the model-unavailable notice. Everything calculated still shows either way (Requirement 16.1).
 //
 // Nothing here lets the model change the plan. The routing answer only ever becomes a pending card; the plan is
 // written only by applyCard, which runs when the planner clicks Apply (Requirements 7.15, 20.2 and 20.3).
@@ -28,10 +45,13 @@
 
 import { z } from "zod";
 
-import { runJson } from "../ai/client";
-import type { AiCallOptions, AiFailure, AiJsonResult, ModelRunner } from "../ai/client";
-import { routeMessages } from "../ai/prompts";
-import type { CallKind } from "../ai/prompts";
+import { runJson, runStream } from "../ai/client";
+import type { AiCallOptions, AiFailure, AiJsonResult, AiResult, ModelRunner } from "../ai/client";
+import { checkText, factsFrom, knownIds } from "../ai/fact-check";
+import { answerFacts, changeFacts, fixFacts, optionsFacts } from "../ai/facts";
+import type { OptionsFacts, SinceReviewInput as SinceReviewFactsInput } from "../ai/facts";
+import { answerMessages, explainMessages, filterLookup, routeMessages } from "../ai/prompts";
+import type { CallKind, ExplainFactsByKind, ExplainKind, Msg, RecentMessage } from "../ai/prompts";
 import { ChangeInputSchema, parseRouteOutput, routeOutputJsonSchema } from "../ai/schemas";
 import type { RouteLookup, RouteOutput } from "../ai/schemas";
 import { applyChanges, ChangeError } from "../engine/apply";
@@ -41,14 +61,25 @@ import { MAX_CHANGES } from "../engine/changes";
 import type { ChangeInput, Check, ResolvedChange, ValidationResult } from "../engine/changes";
 import { diff } from "../engine/diff";
 import type { BuildDiff } from "../engine/diff";
+import { fixOptions } from "../engine/options";
+import type { FixOption, FixOptionsResult } from "../engine/options";
 import type { CalculatedResult, IsoDate, Lot, Plan } from "../engine/types";
 import { coerceNumbers, resolveLot, validateChanges } from "../engine/validate";
 import { todayUtc } from "../shared/clock";
 import { log, logError } from "../shared/log";
 import type { Ack, CardView, ChangeFields, CheckView, ClientState, ErrorCode, ServerMessage } from "../shared/protocol";
 import { formatDateShort, formatQty } from "../text/format";
-import { changeExplanation, changeLine, modelUnavailableNotice, otherReply, rateLimitNotice } from "../text/templates";
-import type { UnavailableReason } from "../text/templates";
+import {
+  changeExplanation,
+  changeLine,
+  fixExplanation,
+  modelUnavailableNotice,
+  optionsExplanation,
+  otherReply,
+  rateLimitNotice,
+  replacedNotice,
+} from "../text/templates";
+import type { ReviewDecision, UnavailableReason } from "../text/templates";
 import {
   availabilityAfter,
   budgetLedger,
@@ -65,13 +96,26 @@ import {
   getCard,
   inTransaction,
   insertCard,
+  latestPublished,
+  listCards,
+  listChat,
+  listDecisions,
+  listLotEvents,
   loadPlan,
+  pendingCard as storedPendingCard,
   savePlan,
   updateCard,
   updateChatMessage,
 } from "./store";
 import type { CardRecord, ChatMeta, ChatRecord, ChatRole } from "./store";
-import { buildDiffViews, changeSummary, chatMessageView, SOURCE_TEXT_CHARS } from "./view";
+import {
+  buildDiffViews,
+  CHAT_HISTORY,
+  changeSummary,
+  chatMessageView,
+  decisionAction,
+  SOURCE_TEXT_CHARS,
+} from "./view";
 
 // ---------------------------------------------------------------------------------------------------------------
 // The host
@@ -272,10 +316,9 @@ export async function sendMessage(host: ChatHost, args: unknown): Promise<Ack> {
   let kind = "message";
   try {
     const userMessage = postMessage(host, "user", text, "message");
-    discardPendingCard(host);
     const today = todayUtc();
     const read = await readMessage(host, plan, today, text);
-    kind = await respond(host, plan, today, text, read);
+    kind = await respond(host, { plan, today, text, messageId: userMessage.id }, read);
     if (kind !== "message") updateChatMessage(host.sql, userMessage.id, { kind });
     log("chat_message", { v: host.visitorId, kind, ms: Date.now() - started, status: read.kind });
     return OK;
@@ -359,16 +402,39 @@ function assess(plan: Plan, today: IsoDate, output: RouteOutput): Assessed {
   return { output, validation, retryErrors };
 }
 
+/** The message being answered. */
+interface Incoming {
+  readonly plan: Plan;
+  readonly today: IsoDate;
+  readonly text: string;
+  /** The stored planner's message. */
+  readonly messageId: string;
+}
+
+const UNREAD_KEEPS_CARD_TEXT = "I could not read that message, so your pending change card is unchanged.";
+
+function hasPendingCard(host: ChatHost): boolean {
+  return storedPendingCard(host.sql) !== null;
+}
+
 // Answers the message and returns the kind the planner's message is stored with.
-async function respond(host: ChatHost, plan: Plan, today: IsoDate, text: string, read: ReadOutcome): Promise<string> {
+async function respond(host: ChatHost, incoming: Incoming, read: ReadOutcome): Promise<string> {
+  const { plan, today, text } = incoming;
+  // A message that couldn't be read is not known to be an update, so a pending card stays (Requirement 8.3). The
+  // planner can still edit it, or start an empty card by hand.
   if (read.kind === "unavailable") {
     const reason = unavailableReason(read.failure);
     postMessage(host, "assistant", modelUnavailableNotice(reason, read.failure.resetsAt), "notice");
+    if (hasPendingCard(host)) return "message";
     offerCard(host, plan, today, text, [BLANK_CHANGE], true, "You can enter the change by hand on the card. " +
       "The same plan checks run before Apply.");
     return "message";
   }
   if (read.kind === "unreadable") {
+    if (hasPendingCard(host)) {
+      postMessage(host, "assistant", UNREAD_KEEPS_CARD_TEXT, "other");
+      return "message";
+    }
     offerCard(host, plan, today, text, [BLANK_CHANGE], true, "I could not read that message. If it is a plan " +
       "update, you can enter the change by hand on the card.");
     return "message";
@@ -376,7 +442,7 @@ async function respond(host: ChatHost, plan: Plan, today: IsoDate, text: string,
 
   const { output, validation } = read;
   if (output.kind === "question") {
-    await answerQuestion(host, { plan, today, text, lookup: output.lookup });
+    await answerQuestion(host, { plan, today, text, lookup: output.lookup, questionId: incoming.messageId });
     return "question";
   }
   if (output.kind === "other") {
@@ -384,6 +450,8 @@ async function respond(host: ChatHost, plan: Plan, today: IsoDate, text: string,
     return "other";
   }
 
+  // Only a new update replaces a pending card (Requirement 8.3).
+  discardPendingCard(host);
   if (validation === null || output.changes.length === 0) {
     offerCard(host, plan, today, text, [BLANK_CHANGE], true, "I could not find a change I can apply in that " +
       "message. You can enter it by hand on the card.");
@@ -437,6 +505,135 @@ function lotWords(plan: Plan, lot: Lot): string {
   return `${name}: ${formatQty(lot.qtyOpen)} ${lot.partId} to ${where}, due ${formatDateShort(lot.date)}`;
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Streamed replies
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Streamed pieces are sent to the tabs once this many characters have gathered... */
+export const DELTA_FLUSH_CHARS = 40;
+
+/** ...or this many milliseconds after the first piece that is still unsent, whichever comes first. */
+export const DELTA_FLUSH_MS = 50;
+
+/** Gathers a stream's pieces into "chat-delta" broadcasts for one message, so the tabs aren't sent one per token. */
+interface DeltaSender {
+  push(piece: string): void;
+  /** Sends what has gathered. */
+  flush(): void;
+  /** Drops what has gathered and stops the timer. */
+  stop(): void;
+}
+
+function deltaSender(host: ChatHost, messageId: string): DeltaSender {
+  let buffer = "";
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const clear = (): void => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+  };
+  const flush = (): void => {
+    clear();
+    if (buffer === "") return;
+    const delta = buffer;
+    buffer = "";
+    try {
+      host.broadcast({ type: "chat-delta", messageId, delta });
+    } catch (error) {
+      // The timer runs this outside any call, so a failed send must not throw. The final text still arrives.
+      logError("chat_delta_failed", { v: host.visitorId, code: errorName(error) });
+    }
+  };
+  return {
+    push(piece) {
+      buffer += piece;
+      if (buffer.length >= DELTA_FLUSH_CHARS) flush();
+      else timer ??= setTimeout(flush, DELTA_FLUSH_MS);
+    },
+    flush,
+    stop() {
+      clear();
+      buffer = "";
+    },
+  };
+}
+
+/** What a streamed call gave: its full text, or why there is none. */
+type StreamOutcome = { ok: true; text: string } | { ok: false; failure: AiFailure };
+
+/**
+ * Runs one streamed call through runModel (so the budget, the quota pause, the call record and the `ai` state all
+ * apply) and sends its pieces to the tabs as "chat-delta" messages for `messageId`. The message is not written here.
+ */
+async function streamInto(
+  host: ChatHost,
+  kind: CallKind,
+  today: IsoDate,
+  messages: readonly Msg[],
+  messageId: string,
+): Promise<StreamOutcome> {
+  const sender = deltaSender(host, messageId);
+  let result: AiResult<string>;
+  try {
+    result = await runModel(host, kind, today, (options) =>
+      runStream(host.runner, options, messages, (piece) => sender.push(piece)),
+    );
+  } catch (error) {
+    sender.stop();
+    throw error;
+  }
+  if (!result.ok) {
+    sender.stop();
+    return { ok: false, failure: result };
+  }
+  sender.flush();
+  return { ok: true, text: result.value };
+}
+
+/**
+ * Stores an empty assistant message for a reply about to stream. It is not broadcast: the tabs learn of it from its
+ * first "chat-delta", and get its stored text from the "chat-final" or "chat-replaced" that ends it.
+ */
+function startReply(host: ChatHost, kind: string, meta: ChatMeta = {}): ChatRecord {
+  const record: ChatRecord = {
+    id: crypto.randomUUID(),
+    createdAt: Date.now(),
+    role: "assistant",
+    text: "",
+    kind,
+    meta,
+  };
+  addChatMessage(host.sql, record);
+  return record;
+}
+
+/**
+ * Stores a reply's final text, kind and meta, and broadcasts it: as "chat-replaced" with the replaced notice when
+ * `meta.replaced` is set, otherwise as "chat-final". Returns null, and broadcasts nothing, when the message is no
+ * longer stored, which happens when the plan was reset while the reply streamed.
+ */
+function finishReply(
+  host: ChatHost,
+  started: ChatRecord,
+  text: string,
+  kind: string,
+  meta: ChatMeta,
+): ChatRecord | null {
+  if (!updateChatMessage(host.sql, started.id, { text, kind, meta })) return null;
+  const done: ChatRecord = { ...started, text, kind, meta };
+  const message = chatMessageView(done);
+  if (meta.replaced === true) host.broadcast({ type: "chat-replaced", message, notice: replacedNotice() });
+  else host.broadcast({ type: "chat-final", message });
+  return done;
+}
+
+function unavailableText(failure: AiFailure): string {
+  return modelUnavailableNotice(unavailableReason(failure), failure.resetsAt);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Questions
+// ---------------------------------------------------------------------------------------------------------------
+
 /** What answerQuestion is given. */
 export interface QuestionInput {
   readonly plan: Plan;
@@ -444,14 +641,91 @@ export interface QuestionInput {
   readonly text: string;
   /** The ids the routing answer asked to look up. */
   readonly lookup: RouteLookup;
+  /** The stored question. It is left out of the earlier messages the prompt holds. */
+  readonly questionId: string;
 }
 
+/** How many of the newest chat messages are read for an answer prompt. answerMessages keeps the last 6 of them. */
+const RECENT_READ = 20;
+
+/** The most applied cards and decisions since the review that an answer's facts list. */
+const SINCE_REVIEW_FACTS_LIMIT = 20;
+
 /**
- * Answers a question. Task 9.5 replaces this with the streamed answer written from the facts of the looked-up ids and
- * checked by the Fact_Checker. Until then it replies with the short help text, so the flow works end to end.
+ * Answers a question with a streamed reply written from the facts of the visitor's own plan (Requirements 9.1 to 9.4,
+ * 9.8, 10.1 and 21.1):
+ * 1. The lookup ids go through filterLookup. The ids the plan has are looked up; every other id goes into the facts
+ *    as `not_in_plan`, which tells the model what doesn't exist.
+ * 2. The facts hold the board, the looked-up builds, suppliers, parts and orders, and what changed since the last
+ *    approved review. The prompt holds them, the last 6 earlier messages and the question.
+ * 3. The answer streams to every tab. Its full text is checked by the Fact_Checker; when a number or date doesn't
+ *    match, the answer is kept and stored with `meta.unverifiedNumbers` naming them (Requirement 10.6).
+ * 4. When the model is refused or fails (budget, quota, timeout or error), the reply is the model-unavailable notice
+ *    instead (Requirement 16.2). The turn was already counted when the message arrived.
+ * Nothing here writes plan data. Returns the stored reply, or null when the chat was reset meanwhile.
  */
-export async function answerQuestion(host: ChatHost, _input: QuestionInput): Promise<void> {
-  postMessage(host, "assistant", otherReply(), "answer");
+export async function answerQuestion(host: ChatHost, input: QuestionInput): Promise<ChatRecord | null> {
+  const started = Date.now();
+  const { plan, today } = input;
+  const result = calculate(plan, today);
+  const found = filterLookup(plan, input.lookup);
+  const facts = answerFacts({
+    plan,
+    result,
+    history: listLotEvents(host.sql),
+    lookup: found,
+    notInPlan: found.notInPlan,
+    sinceReview: sinceReviewFacts(host.sql, result),
+  });
+  const messages = answerMessages(facts, recentChat(host.sql, input.questionId), input.text);
+
+  const reply = startReply(host, "answer");
+  let outcome: StreamOutcome;
+  try {
+    outcome = await streamInto(host, "answer", today, messages, reply.id);
+  } catch (error) {
+    logError("chat_answer_failed", { v: host.visitorId, kind: "answer", code: errorName(error) });
+    return finishReply(host, reply, modelUnavailableNotice("error"), "notice", {});
+  }
+  if (!outcome.ok) {
+    log("chat_answer", { v: host.visitorId, kind: "answer", status: outcome.failure.reason, ms: Date.now() - started });
+    return finishReply(host, reply, unavailableText(outcome.failure), "notice", {});
+  }
+
+  const check = checkText(outcome.text, factsFrom(facts, knownIds(plan), today));
+  const status = check.ok ? "ok" : "unverified";
+  log("chat_answer", { v: host.visitorId, kind: "answer", status, ms: Date.now() - started });
+  return finishReply(host, reply, outcome.text, "answer", check.ok ? {} : { unverifiedNumbers: check.unmatched });
+}
+
+// The chat before the question, oldest first, without the question itself or a reply that is still streaming.
+function recentChat(sql: SqlStorage, questionId: string): RecentMessage[] {
+  return listChat(sql, RECENT_READ)
+    .filter((m) => m.id !== questionId && m.text.trim() !== "")
+    .map((m) => ({ role: m.role, text: m.text }));
+}
+
+// What changed since the last approved review, for the answer facts: the same diff, changes and decisions as the
+// since-review panel. Null when no review has been approved.
+function sinceReviewFacts(sql: SqlStorage, result: CalculatedResult): SinceReviewFactsInput | null {
+  const baseline = latestPublished(sql);
+  if (baseline === null) return null;
+  const since = baseline.publishedAt ?? baseline.createdAt;
+  const decisions: ReviewDecision[] = listDecisions(sql, { since })
+    .slice(-SINCE_REVIEW_FACTS_LIMIT)
+    .flatMap((d) => {
+      const action = decisionAction(d.details);
+      return action === null ? [] : [{ buildId: d.buildId, action }];
+    });
+  const changes = listCards(sql, { status: "applied", since, limit: SINCE_REVIEW_FACTS_LIMIT }).flatMap((c) =>
+    c.changes.map(changeSummary),
+  );
+  return {
+    reviewDate: todayUtc(since),
+    diffs: baseline.result === null ? [] : diff(baseline.result, result),
+    decisions,
+    changes,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -629,7 +903,12 @@ export async function applyCard(host: ChatHost, args: unknown): Promise<Ack> {
   const diffs = diff(before, after);
   host.refresh({ pendingCard: null, lastChange: { builds: buildDiffViews(diffs, applied.plan) } });
   log("card_applied", { v: host.visitorId, kind: "card" });
-  await explainChange(host, { plan: applied.plan, today, before, after, diffs });
+  try {
+    await explainChange(host, { changes: resolved, planBefore: plan, plan: applied.plan, today, before, after, diffs });
+  } catch (error) {
+    // The change is applied and shown; only its written explanation is missing.
+    logError("explain_change_failed", { v: host.visitorId, code: errorName(error) });
+  }
   return OK;
 }
 
@@ -665,23 +944,187 @@ export async function manualCard(host: ChatHost): Promise<Ack> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The explanation of an applied change
+// Explanations
 // ---------------------------------------------------------------------------------------------------------------
 
-/** What explainChange is given: the plan after the change, and the results before and after it. */
+/** The call kind of each kind of explanation. */
+const EXPLAIN_CALL_KIND: Readonly<Record<ExplainKind, CallKind>> = Object.freeze({
+  change: "explain-change",
+  options: "explain-options",
+  fix: "explain-fix",
+});
+
+/** What streamExplanation needs besides the facts and the template. */
+export interface ExplanationContext {
+  /** Today's UTC date: the facts' as-of date, which sets the year of a date written without one. */
+  readonly today: IsoDate;
+  /** The ids the Fact_Checker sets aside: knownIds of the plans the facts describe. */
+  readonly ids: readonly string[];
+  /** More fields for the stored message's meta, such as the options key. They are never sent to the tabs. */
+  readonly meta?: ChatMeta;
+}
+
+/**
+ * Streams a short explanation of a calculation into the chat, written by the model from `facts` (Requirements 8.11,
+ * 10.1 and 11.11):
+ * 1. The reply is stored as an empty "explanation" message, before anything is awaited.
+ * 2. It is its own model turn, so it takes a turn from both limiters. When either refuses, the template text is
+ *    posted with one notice line, and the model is not called.
+ * 3. The explanation streams to every tab. When the model is refused or fails (budget, quota, timeout or error), the
+ *    template text is stored in its place, with one notice line (Requirements 16.1 and 16.2).
+ * 4. Its full text is checked by the Fact_Checker. When a number or date doesn't match, the stored text becomes the
+ *    template text, `meta.replaced` is set, and it is broadcast as "chat-replaced" with the replaced notice
+ *    (Requirement 10.5).
+ * Returns the stored reply, or null when the chat was reset while it streamed.
+ */
+export async function streamExplanation<K extends ExplainKind>(
+  host: ChatHost,
+  kind: K,
+  facts: ExplainFactsByKind[K],
+  templateText: string,
+  context: ExplanationContext,
+): Promise<ChatRecord | null> {
+  const started = Date.now();
+  const callKind = EXPLAIN_CALL_KIND[kind];
+  const meta = context.meta ?? {};
+  const reply = startReply(host, "explanation", meta);
+  const done = (status: string): void =>
+    log("chat_explanation", { v: host.visitorId, kind: callKind, status, ms: Date.now() - started });
+
+  // The template text in place of the model's, then one notice line saying why.
+  const fallback = (notice: string, status: string): ChatRecord | null => {
+    const stored = finishReply(host, reply, templateText, "explanation", meta);
+    if (stored !== null) postMessage(host, "assistant", notice, "notice");
+    done(status);
+    return stored;
+  };
+
+  try {
+    if (!(await turnAllowed(host))) return fallback(modelUnavailableNotice("rate"), "rate");
+    const outcome = await streamInto(host, callKind, context.today, explainMessages(kind, facts), reply.id);
+    if (!outcome.ok) return fallback(unavailableText(outcome.failure), outcome.failure.reason);
+
+    const check = checkText(outcome.text, factsFrom(facts, context.ids, context.today));
+    if (check.ok) {
+      done("ok");
+      return finishReply(host, reply, outcome.text, "explanation", meta);
+    }
+    done("replaced");
+    return finishReply(host, reply, templateText, "explanation", { ...meta, replaced: true });
+  } catch (error) {
+    logError("chat_explanation_failed", { v: host.visitorId, kind: callKind, code: errorName(error) });
+    return finishReply(host, reply, templateText, "explanation", meta);
+  }
+}
+
+/** The ids of every plan given, once each, for the Fact_Checker. */
+function idsOf(...plans: readonly Plan[]): string[] {
+  return [...new Set(plans.flatMap(knownIds))].sort();
+}
+
+/** What explainChange is given: the applied changes, the plans and results before and after them. */
 export interface ChangeExplanationInput {
+  /** The card's changes, as they were applied. */
+  readonly changes: readonly ResolvedChange[];
+  /** The plan before the changes. */
+  readonly planBefore: Plan;
+  /** The plan after the changes. */
   readonly plan: Plan;
   readonly today: IsoDate;
+  /** calculate(planBefore, today). */
   readonly before: CalculatedResult;
+  /** calculate(plan, today). */
   readonly after: CalculatedResult;
   /** diff(before, after). */
   readonly diffs: readonly BuildDiff[];
 }
 
 /**
- * Explains an applied change in the chat (Requirement 8.11). Task 9.5 replaces this with the streamed explanation
- * written from the change facts and checked by the Fact_Checker. Until then it posts the template explanation.
+ * Explains an applied change card (Requirement 8.11): changeFacts for the model, and changeExplanation as the
+ * template text. For the sample email the facts say that Venlo has 40 OPT-SR8 on hand and the three Venlo builds
+ * need 112.
  */
-export async function explainChange(host: ChatHost, input: ChangeExplanationInput): Promise<void> {
-  postMessage(host, "assistant", changeExplanation(input.diffs, input.plan, input.after), "explanation");
+export async function explainChange(host: ChatHost, input: ChangeExplanationInput): Promise<ChatRecord | null> {
+  const facts = changeFacts({
+    changes: input.changes,
+    planBefore: input.planBefore,
+    plan: input.plan,
+    before: input.before,
+    after: input.after,
+  });
+  const template = changeExplanation(input.diffs, input.plan, input.after);
+  return streamExplanation(host, "change", facts, template, {
+    today: input.today,
+    ids: idsOf(input.planBefore, input.plan),
+  });
+}
+
+/**
+ * Explains an applied fix option, for applyOption (task 9.7): fixFacts for the model, and fixExplanation as the
+ * template text. `diffs` compares the results before and after the fix, `plan` is the plan after it and `result` its
+ * calculated result.
+ */
+export async function explainFix(
+  host: ChatHost,
+  option: FixOption,
+  diffs: readonly BuildDiff[],
+  plan: Plan,
+  result: CalculatedResult,
+): Promise<ChatRecord | null> {
+  const facts = fixFacts(option, diffs, plan, result);
+  const template = fixExplanation(option, diffs, plan, result);
+  return streamExplanation(host, "fix", facts, template, { today: result.asOf, ids: knownIds(plan) });
+}
+
+/** The meta field that names the option set an options explanation was written for. */
+export const OPTIONS_KEY_FIELD = "optionsKey";
+
+/**
+ * The key of one option set: the build, the option ids in rank order, and a hash of the facts the explanation is
+ * written from. The facts hold every option's effects and dates, so the key changes whenever the plan changes the
+ * options or what they do, and stays the same while they don't.
+ */
+export function optionsKey(result: FixOptionsResult, facts: OptionsFacts): string {
+  return `${result.buildId}|${result.options.map((o) => o.id).join(",")}|${fnv1a(JSON.stringify(facts))}`;
+}
+
+// The 32-bit FNV-1a hash of a string's UTF-16 code units, as 8 hex digits.
+function fnv1a(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
+}
+
+// Whether the recent chat has an options explanation for this option set.
+function optionsExplained(sql: SqlStorage, key: string): boolean {
+  return listChat(sql, CHAT_HISTORY).some((m) => m.kind === "explanation" && m.meta[OPTIONS_KEY_FIELD] === key);
+}
+
+/**
+ * Explains a build's fix options in the chat, once per option set (Requirement 11.11): optionsFacts for the model,
+ * and optionsExplanation as the template text. selectBuild calls it after showing the build.
+ *
+ * Returns null, with no model call, when there is nothing to explain: no plan, a build that isn't Short or has no
+ * option (the options panel already says why no fix was found), or an option set whose explanation is already in
+ * the last 100 chat messages. Otherwise it returns the explanation's promise. The explanation's message, with the
+ * set's key in its meta, is stored before this function returns, so selecting the same build again, even while the
+ * first explanation still streams, makes no second call. A reset clears the chat and so the keys with it.
+ */
+export function explainOptionsOnce(host: ChatHost, buildId: string): Promise<ChatRecord | null> | null {
+  const plan = loadPlan(host.sql);
+  if (plan === null) return null;
+  const today = todayUtc();
+  const result = fixOptions(plan, today, buildId);
+  if (result.options.length === 0) return null;
+  const facts = optionsFacts(result, plan);
+  const key = optionsKey(result, facts);
+  if (optionsExplained(host.sql, key)) return null;
+  return streamExplanation(host, "options", facts, optionsExplanation(result, plan), {
+    today,
+    ids: knownIds(plan),
+    meta: { [OPTIONS_KEY_FIELD]: key },
+  });
 }
