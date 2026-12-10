@@ -519,13 +519,13 @@ These rules hold after every task (Requirements 23.9 and 25.4):
   - All tests pass, the typecheck is clean, the local smoke run passes, and everything is committed.
 
 - [-] 15. Deploy and verify live
-  - [-] 15.1 Deploy for the first time
+  - [x] 15.1 Deploy for the first time
     - Jake runs `npx wrangler login` and signs in himself.
     - Confirm that the rate limiting bindings are accepted on the Free plan. If they aren't, switch the per-minute
       limits to a Durable Object counter and say so in the design.
     - With Jake's go, run `npm run deploy` and record the `workers.dev` URL.
     - _Requirements: 24.1, 24.2, 24.3_
-  - [ ] 15.2 Run the live smoke and measure
+  - [-] 15.2 Run the live smoke and measure
     - Run `node scripts/smoke.ts --url <live>` until it passes with real Llama 3.3 responses. Later fixes redeploy
       without asking again.
     - Record the Neurons per call kind and per typical turn.

@@ -293,6 +293,30 @@ describe("streams", () => {
     expect(ledger.settled).toEqual([["r1", 48]]);
   });
 
+  it("keeps a piece that is only digits, which Workers AI sends as a number in response", async () => {
+    // As seen live on 2026-12-10: "1" came as "response":1, with the string in choices[0].delta.content.
+    const stub = createStubRunner({
+      answer: [
+        {
+          sse: [
+            'data: {"choices":[{"index":0,"delta":{"content":"It is "}}],"response":"It is ","p":"a"}\n\n',
+            'data: {"choices":[{"index":0,"delta":{"content":"1"}}],"response":1,"p":"ab"}\n\n',
+            'data: {"choices":[{"index":0,"delta":{"content":" day late, build VNL-"}}],"response":" day late, build VNL-","p":"abc"}\n\n',
+            'data: {"choices":[{"index":0,"delta":{"content":"007"}}],"response":7,"p":"abcd"}\n\n',
+            'data: {"response":2071,"p":"abcde"}\n\n',
+            'data: {"choices":[{"index":0,"delta":{}}],"p":"abcdef"}\n\n',
+            'data: {"response":".","p":"abcdefg"}\n\n',
+            "data: [DONE]\n\n",
+          ],
+        },
+      ],
+    });
+    const deltas: string[] = [];
+    const result = await runStream(stub, options("answer", fakeLedger()), messages("answer"), (t) => deltas.push(t));
+    expect(deltas).toEqual(["It is ", "1", " day late, build VNL-", "007", "2071", "."]);
+    expect(result).toMatchObject({ ok: true, value: "It is 1 day late, build VNL-0072071." });
+  });
+
   it("times out at 10 s when no token arrives", async () => {
     vi.useFakeTimers();
     const stub = createStubRunner({ answer: [{ sse: [], end: "stall" }] });

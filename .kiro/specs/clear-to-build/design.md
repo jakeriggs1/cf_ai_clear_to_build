@@ -58,7 +58,7 @@ The brief says the docs win when they disagree. These are the differences found 
 5. **Worker size.** The Workers limits page lists 64 MiB uncompressed on Free. The Workflows limits page still says
    3 MB. The bundle will be well under 1 MB either way.
 6. **Rate limiting on Free.** The binding docs list no plan restriction, and a Cloudflare community answer confirms it
-   is free on Workers Free. The first deploy checks it.
+   is free on Workers Free. The first deploy, on 2026-12-10, accepted all three bindings on the Free plan.
 
 ### Free plan limits this design stays inside
 

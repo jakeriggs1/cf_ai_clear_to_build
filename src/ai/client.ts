@@ -23,7 +23,8 @@
 //   https://developers.cloudflare.com/workers-ai/features/json-mode/
 // - A stream is server-sent events: `data: {"response":"...","p":"..."}` lines, ending with `data: [DONE]`. The `p`
 //   field is random padding against a token-length side channel, so two identical raw lines in a row are a repeated
-//   event, and the second is dropped. The usage chunk near the end carries `usage`.
+//   event, and the second is dropped. The usage chunk near the end carries `usage`. A piece that is only digits comes
+//   as a JSON number in `response`, with the string in `choices[0].delta.content`; pieceOf reads both.
 //   https://blog.cloudflare.com/workers-ai-streaming/
 //   https://blog.cloudflare.com/ai-side-channel-attack-mitigated/
 //   https://developers.cloudflare.com/workers-ai/changelog/ (2026-02-17, "the usage chunk")
@@ -474,9 +475,27 @@ function isReadableStream(value: unknown): value is ReadableStream<unknown> {
 }
 
 /**
+ * The text of one stream event. Workers AI puts it in `response`, and its OpenAI-style events also carry it in
+ * `choices[0].delta.content`. A piece that is only digits arrives in `response` as a JSON number ("1" as 1, seen live
+ * on 2026-12-10), while the delta keeps the string. So a non-empty delta string wins, then a `response` string, and a
+ * `response` number is read back as text only when there is no delta. Anything else gives "".
+ */
+function pieceOf(event: Record<string, unknown>): string {
+  const choices = event.choices;
+  if (Array.isArray(choices) && isRecord(choices[0]) && isRecord(choices[0].delta)) {
+    const content = choices[0].delta.content;
+    if (typeof content === "string" && content !== "") return content;
+  }
+  const response = event.response;
+  if (typeof response === "string") return response;
+  if (typeof response === "number" && Number.isFinite(response)) return String(response);
+  return "";
+}
+
+/**
  * Reads a Workers AI event stream. Each `data:` line is one event. A line identical to the previous `data:` line is
  * dropped, since the random `p` padding makes a real new event differ. `data: [DONE]` ends the stream. Each event's
- * non-empty `response` goes to `onText`, and the last `usage` seen is kept. Lines may arrive split across chunks.
+ * non-empty text (pieceOf) goes to `onText`, and the last `usage` seen is kept. Lines may arrive split across chunks.
  */
 function sseParser(onText: (piece: string) => void): {
   readonly text: string;
@@ -511,9 +530,10 @@ function sseParser(onText: (piece: string) => void): {
     }
     if (!isRecord(event)) return;
     usage = readUsage(event.usage) ?? usage;
-    if (typeof event.response === "string" && event.response !== "") {
-      text += event.response;
-      onText(event.response);
+    const piece = pieceOf(event);
+    if (piece !== "") {
+      text += piece;
+      onText(piece);
     }
   };
 
