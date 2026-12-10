@@ -515,11 +515,11 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - Run it against `wrangler dev` with the stub.
     - _Requirements: 23.6, 23.7, 28.1, 28.2, 28.3_
 
-- [-] 14. Checkpoint: the local demo works end to end
+- [x] 14. Checkpoint: the local demo works end to end
   - All tests pass, the typecheck is clean, the local smoke run passes, and everything is committed.
 
-- [ ] 15. Deploy and verify live
-  - [ ] 15.1 Deploy for the first time
+- [-] 15. Deploy and verify live
+  - [-] 15.1 Deploy for the first time
     - Jake runs `npx wrangler login` and signs in himself.
     - Confirm that the rate limiting bindings are accepted on the Free plan. If they aren't, switch the per-minute
       limits to a Durable Object counter and say so in the design.

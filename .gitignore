@@ -5,6 +5,9 @@ public/app.js
 # Local Wrangler state
 .wrangler/
 
+# Playwright MCP browser snapshots and console logs
+.playwright-mcp/
+
 # Local secrets and settings
 .dev.vars
 .env*
