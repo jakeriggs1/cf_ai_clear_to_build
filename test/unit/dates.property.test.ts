@@ -2,13 +2,15 @@
 //
 // Validates: Requirements 3.14, 5.5
 //
-// The reference for every check is the built-in Date in UTC, which shares no code with src/engine/dates.ts.
-// The label check (a date shown with its weekday, Requirement 5.5) is added here with the formatter in
-// src/text/format.ts in task 7.1. Until then this file checks the weekday number only.
+// The reference for every check is the built-in Date in UTC, which shares no code with src/engine/dates.ts or
+// src/text/format.ts. The label check (a date shown with its weekday, Requirement 5.5) takes the weekday and month
+// names from Intl.DateTimeFormat in UTC and the day of the month from getUTCDate, so the formatters' own name tables
+// are checked against an independent source.
 
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { addDays, daysBetween, isIsoDate, toDay, toIso, weekday } from "../../src/engine/dates";
+import { formatDateLong, formatDateShort } from "../../src/text/format";
 
 const MS_PER_DAY = 86_400_000;
 const NUM_RUNS = 1000;
@@ -26,6 +28,27 @@ function referenceIso(n: number): string {
 
 function pad(n: number, width: number): string {
   return String(n).padStart(width, "0");
+}
+
+// The weekday and month names of a day number in English, in UTC, from Intl. formatToParts keeps the check
+// independent of Intl's punctuation between the parts.
+const LONG_NAMES = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "long", month: "long" });
+const SHORT_NAMES = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short" });
+
+function referenceNames(format: Intl.DateTimeFormat, n: number): { weekday: string; month: string } {
+  const parts = format.formatToParts(new Date(n * MS_PER_DAY));
+  const part = (type: Intl.DateTimeFormatPartTypes): string => parts.find((p) => p.type === type)?.value ?? "";
+  return { weekday: part("weekday"), month: part("month") };
+}
+
+function referenceLong(n: number): string {
+  const { weekday: w, month: m } = referenceNames(LONG_NAMES, n);
+  return `${w}, ${m} ${new Date(n * MS_PER_DAY).getUTCDate()}`;
+}
+
+function referenceShort(n: number): string {
+  const { weekday: w, month: m } = referenceNames(SHORT_NAMES, n);
+  return `${w} ${m} ${new Date(n * MS_PER_DAY).getUTCDate()}`;
 }
 
 // A year, a month and a day from 29 to 31 that the month doesn't have, by Date.UTC: an impossible date rolls over
@@ -82,6 +105,17 @@ describe("Property 7: Date helpers round trip and agree on weekdays", () => {
     fc.assert(
       fc.property(dayNumber, (n) => {
         expect(weekday(toIso(n))).toBe(new Date(n * MS_PER_DAY).getUTCDay());
+      }),
+      { numRuns: NUM_RUNS },
+    );
+  });
+
+  it("formatDateShort and formatDateLong agree with the Date.UTC reference on weekday, month and day", () => {
+    fc.assert(
+      fc.property(dayNumber, (n) => {
+        const d = toIso(n);
+        expect(formatDateShort(d)).toBe(referenceShort(n));
+        expect(formatDateLong(d)).toBe(referenceLong(n));
       }),
       { numRuns: NUM_RUNS },
     );
