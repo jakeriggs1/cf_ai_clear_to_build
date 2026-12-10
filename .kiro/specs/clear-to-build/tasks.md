@@ -540,7 +540,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - Fix and redeploy if needed.
     - _Requirements: 21.3, 21.4, 21.5, 26.1_
 
-- [ ] 16. Write the docs and publish
+- [x] 16. Write the docs and publish
   - [x] 16.1 Write the README
     - The README covers, in order:
       1. The name, the pitch, the live link and the screenshot.
@@ -560,7 +560,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - Add an MIT `LICENSE` with Jake Riggs as the holder.
     - Check that every system prompt and template the App sends is in `src/ai/prompts.ts`.
     - _Requirements: 25.2, 27.1_
-  - [ ] 16.3 Publish the repository
+  - [x] 16.3 Publish the repository
     - Jake creates the empty public repository `cf_ai_clear_to_build` on github.com, with no README, license or
       `.gitignore`.
     - Scan the tree for secrets and for employer names.
@@ -571,7 +571,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       Jake pastes a fine-grained token into the prompt himself. A token never goes into chat, a file or the remote URL.
     - Open the repository in a logged-out browser and confirm the README renders.
     - _Requirements: 19.6, 25.1, 25.2, 25.5, 25.7, 25.8, 25.9, 25.10_
-  - [ ] 16.4 Write the hand-back note
+  - [x] 16.4 Write the hand-back note
     - Write `C:\Users\riggsy\Resume\Job Search\Cloudflare AI App\03 - Build result.md` with:
       - the live URL and the repo URL;
       - the final commit hash;
