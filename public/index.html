@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Clear to Build</title>
     <meta name="description" content="A rack build readiness planner: paste a supplier's delay email and see which builds can still start on time.">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/styles.css">
     <script type="module" src="/app.js"></script>
   </head>
@@ -24,38 +25,43 @@
 
     <noscript><p class="noscript">Clear to Build needs JavaScript to show your plan.</p></noscript>
 
+    <!--
+      The panels are in the wide layout's order: the main column (board, just changed, what changed, build detail,
+      weekly review), then the side column (chat, memory). Below 960 px, client/main.ts moves the chat panel to just
+      after the board and the memory panel to the end of the main column, so the reading and tab order always match
+      what is on screen.
+    -->
     <main id="main" class="layout">
-      <div class="col col-main">
+      <div id="col-main" class="col col-main">
         <section id="board-panel" class="panel panel-board" aria-labelledby="board-heading">
           <h2 id="board-heading">Builds</h2>
           <p class="muted">Connecting to your plan…</p>
         </section>
 
+        <section id="change-panel" class="panel panel-change" aria-labelledby="change-heading" hidden></section>
+
         <section id="since-panel" class="panel panel-since" aria-labelledby="since-heading" hidden></section>
 
         <section id="detail-panel" class="panel panel-detail" aria-labelledby="detail-heading" hidden></section>
 
-        <!-- The weekly review panel: task 12.6 fills it in. -->
-        <section id="review-panel" class="panel panel-review" aria-labelledby="review-heading">
-          <h2 id="review-heading">Weekly review</h2>
-        </section>
+        <!-- The weekly review panel: client/render/review.ts builds it. -->
+        <section id="review-panel" class="panel panel-review" aria-labelledby="review-heading" hidden></section>
       </div>
 
-      <div class="col col-side">
+      <div id="col-side" class="col col-side">
         <!-- The chat panel: client/render/chat.ts builds its log, change card and chat box. -->
         <section id="chat-panel" class="panel panel-chat" aria-labelledby="chat-heading">
           <h2 id="chat-heading">Chat</h2>
         </section>
 
-        <!-- The memory panel: task 12.6 fills it in. -->
-        <section id="memory-panel" class="panel panel-memory" aria-labelledby="memory-heading">
-          <h2 id="memory-heading">Memory</h2>
-        </section>
+        <!-- The memory panel: client/render/memory.ts builds it. -->
+        <section id="memory-panel" class="panel panel-memory" aria-labelledby="memory-heading" hidden></section>
       </div>
     </main>
 
     <footer class="app-footer">
       <p>Your plan is private to this browser and is deleted after 30 days without a visit.</p>
+      <p>No account is needed, and nothing personal is collected.</p>
     </footer>
   </body>
 </html>

@@ -6,12 +6,16 @@
 // with `call(name, [args])`, which resolves with the callable's return value.
 //
 // Each panel is rebuilt only when the part of the state it shows has changed, and focus and scroll positions are
-// carried across the rebuild (render/focus.ts). The chat panel (render/chat.ts) keeps its own elements and updates
-// them in place, so it gets the broadcast messages and the chat history as well as each render. The review and
-// memory panels (task 12.6) are placeholders in index.html for now.
+// carried across the rebuild (render/focus.ts). The chat panel (render/chat.ts) and the weekly review panel
+// (render/review.ts) keep their own elements and update them in place, so text typed in them survives every state
+// update; the chat panel also gets the broadcast messages and the chat history.
 //
 // While the socket is down, a "Reconnecting…" banner shows and every control that changes state is disabled
 // (Requirement 15.4). The first connect shows "Connecting to your plan…" in the board panel.
+//
+// The layout has two columns from 960 px and one below (Requirement 21.3). The panels are moved between the columns
+// when the width crosses 960 px, so their order in the page, which is the reading and tab order, always matches the
+// order on screen (arrangePanels).
 
 import { AgentClient } from "agents/client";
 import type {
@@ -30,6 +34,9 @@ import { confirmAction } from "./render/dialogs";
 import { renderDetail } from "./render/detail";
 import { captureFocus, captureScroll, focusSoon, restoreFocus, restoreScroll, watchFocus } from "./render/focus";
 import { renderHeader } from "./render/header";
+import { renderLastChange } from "./render/last-change";
+import { renderMemory } from "./render/memory";
+import { ReviewPanel } from "./render/review";
 import { renderSinceReview } from "./render/since-review";
 import type { Actions, View } from "./render/types";
 import {
@@ -60,10 +67,15 @@ const page = {
   notice: byId("notice"),
   noticeText: byId("notice-text"),
   noticeDismiss: byId("notice-dismiss"),
+  mainColumn: byId("col-main"),
+  sideColumn: byId("col-side"),
   board: byId("board-panel"),
+  change: byId("change-panel"),
   since: byId("since-panel"),
   detail: byId("detail-panel"),
+  review: byId("review-panel"),
   chat: byId("chat-panel"),
+  memory: byId("memory-panel"),
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -135,8 +147,9 @@ async function call<K extends CallableName>(name: K, args: CallableArgs[K]): Pro
   return result;
 }
 
-// The chat panel shows its own refusals and failures next to the chat box and the change card.
+// The chat and review panels show their own refusals and failures next to the controls that caused them.
 const chat = new ChatPanel(page.chat, { call: tryCall, requestRender: scheduleRender });
+const review = new ReviewPanel(page.review, { call: tryCall, requestRender: scheduleRender });
 
 /** Runs a state-changing callable and shows its refusal, if any. Resolves true when it succeeded. */
 async function act<K extends CallableName>(name: K, args: CallableArgs[K]): Promise<boolean> {
@@ -183,7 +196,8 @@ const actions: Actions = {
   },
 
   async runReview() {
-    await act("runReview", undefined);
+    // The steps tick by in the review panel, so it is brought into view (Requirement 13.3).
+    if (await act("runReview", undefined)) focusSoon("review:heading", { reveal: true });
   },
 
   async setSchedule(on) {
@@ -254,6 +268,12 @@ const panels: Panel[] = [
     visible: () => true,
   },
   {
+    node: page.change,
+    key: (v) => JSON.stringify(v.state.lastChange),
+    render: renderLastChange,
+    visible: (v) => v.state.plan !== null && v.state.lastChange !== null,
+  },
+  {
     node: page.since,
     key: (v) => JSON.stringify([v.state.plan === null, v.state.sinceReview]),
     render: renderSinceReview,
@@ -264,6 +284,12 @@ const panels: Panel[] = [
     key: (v) => JSON.stringify([v.state.selected, v.state.options, v.controls]),
     render: renderDetail,
     visible: (v) => v.state.plan !== null && v.state.selected !== null,
+  },
+  {
+    node: page.memory,
+    key: (v) => JSON.stringify(v.state.memory),
+    render: renderMemory,
+    visible: (v) => v.state.plan !== null,
   },
 ];
 
@@ -304,7 +330,47 @@ function render(): void {
     restoreScroll(panel.node, scroll);
   }
   chat.update(view);
+  review.update(view);
   restoreFocus(focus);
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Layout
+// ---------------------------------------------------------------------------------------------------------------
+
+const wideLayout = window.matchMedia("(min-width: 960px)");
+
+/**
+ * Puts the panels in the order they show on screen. From 960 px: the main column holds the board, just changed,
+ * what changed, the build detail and the weekly review, and the side column holds the chat and the memory. Below
+ * 960 px there is one column in the design's order: board, just changed, chat, what changed, detail, review, memory.
+ * A panel is moved only when it is in the wrong place; moving one keeps its contents (the typed chat text too), and
+ * focus and scroll positions are put back afterwards.
+ */
+function arrangePanels(): void {
+  const wide = wideLayout.matches;
+  const chatInPlace = wide
+    ? page.chat.parentElement === page.sideColumn && page.chat.nextElementSibling === page.memory
+    : page.chat.previousElementSibling === page.change;
+  const memoryInPlace = wide
+    ? page.memory.parentElement === page.sideColumn
+    : page.memory.parentElement === page.mainColumn && page.memory.nextElementSibling === null;
+  if (!(chatInPlace && memoryInPlace)) {
+    const focus = captureFocus();
+    const scroll = captureScroll(page.chat);
+    if (wide) {
+      page.sideColumn.append(page.chat, page.memory);
+    } else {
+      page.change.after(page.chat);
+      page.mainColumn.append(page.memory);
+    }
+    restoreScroll(page.chat, scroll);
+    restoreFocus(focus);
+  }
+  // The side column is empty below 960 px; hiding it keeps the column gap from adding space at the end.
+  page.sideColumn.hidden = !wide;
+}
+
+wideLayout.addEventListener("change", arrangePanels);
+arrangePanels();
 watchFocus();

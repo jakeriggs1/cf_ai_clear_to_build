@@ -25,6 +25,7 @@ const ATTR_NAMES = [
   "aria-checked",
   "aria-hidden",
   "aria-live",
+  "aria-atomic",
   "aria-busy",
   "aria-invalid",
   "aria-keyshortcuts",

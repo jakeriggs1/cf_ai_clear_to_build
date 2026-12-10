@@ -1,7 +1,21 @@
 /*
- * Clear to Build. System fonts only, no external fonts or images (Requirement 19.8). Text colors keep at least 4.5:1
- * contrast on their backgrounds, and control borders at least 3:1. Task 12.6 finishes the chat, review and memory
- * panels and the layout.
+ * Clear to Build. System fonts only, no external fonts; the only image is the favicon (Requirement 19.8). A quiet
+ * look: flat panels with hairline borders, no gradients, and no animation except the running step's dot, which stops
+ * under prefers-reduced-motion.
+ *
+ * Contrast (WCAG 2), measured for these exact colors. Text needs 4.5:1 and borders and focus rings 3:1:
+ *   16.18  body text #1c2128 on the panel #ffffff        15.10  on the page #f6f7f9
+ *    6.39  muted #57606a on #ffffff                        5.96  on the page #f6f7f9 (footer)
+ *    5.64  muted on #eef1f4 (queued step, tags)            5.66  muted on #eaf2fd (selected row)
+ *    8.73  tag text #3b444e on #eef1f4                     6.35  primary #1f5fae on #ffffff (links, row buttons)
+ *    5.63  primary on #eaf2fd (running step)               6.07  primary on #f7faff (change card)
+ *    6.35  white on the primary button #1f5fae             8.41  white on its hover #184d8f
+ *    6.57  white on the danger button #b42318              6.57  late text #b42318 on #ffffff
+ *    6.75  Clear pill and done step #1a5e2a on #dff3e4     6.70  At risk pill and waiting step #7a4a00 on #fff1d6
+ *    6.26  Short pill and failed step #a32016 on #fde4e1  16.18  tooltip white on #1c2128
+ *    6.39  focus ring #0b57d0 on #ffffff                   5.96  focus ring on #f6f7f9
+ *    3.04  control border #8c959f on #ffffff               4.01  switch thumb #6e7781 on its track #eef1f4
+ * Disabled controls are dimmed to 50% and are exempt.
  */
 
 :root {
@@ -208,8 +222,9 @@ h2[tabindex="-1"]:focus {
 }
 
 /* ---------------------------------------------------------------------------------------------------------------
- * Layout: one column below 960 px, in the order board, chat, what changed, detail, review, memory; two columns from
- * 960 px, with the chat and memory on the right.
+ * Layout. Below 960 px: one column, in the order board, just changed, chat, what changed, detail, review, memory.
+ * From 960 px: two columns, with the chat and memory on the right. client/main.ts moves the chat and memory panels
+ * between the columns at 960 px, so the page order (the reading and tab order) is always the order on screen.
  * ------------------------------------------------------------------------------------------------------------- */
 
 .layout {
@@ -222,26 +237,10 @@ h2[tabindex="-1"]:focus {
 }
 
 .col {
-  display: contents;
-}
-
-.panel-board {
-  order: 1;
-}
-.panel-chat {
-  order: 2;
-}
-.panel-since {
-  order: 3;
-}
-.panel-detail {
-  order: 4;
-}
-.panel-review {
-  order: 5;
-}
-.panel-memory {
-  order: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
 }
 
 @media (min-width: 960px) {
@@ -254,10 +253,7 @@ h2[tabindex="-1"]:focus {
   }
 
   .col {
-    display: flex;
-    flex-direction: column;
     gap: 1.25rem;
-    min-width: 0;
   }
 }
 
@@ -288,6 +284,10 @@ h2[tabindex="-1"]:focus {
   padding: 0.25rem 1.25rem 2rem;
   color: var(--muted);
   font-size: 0.875rem;
+}
+
+.app-footer p {
+  margin: 0 0 0.125rem;
 }
 
 @media (max-width: 600px) {
@@ -381,7 +381,6 @@ h2[tabindex="-1"]:focus {
   border: 1px solid var(--control-border);
   border-radius: 999px;
   background: #eef1f4;
-  transition: background-color 120ms ease;
 }
 
 .switch-thumb {
@@ -392,7 +391,6 @@ h2[tabindex="-1"]:focus {
   height: calc(1.25rem - 6px);
   border-radius: 50%;
   background: #6e7781;
-  transition: transform 120ms ease;
 }
 
 .switch[aria-checked="true"] .switch-track {
@@ -510,7 +508,6 @@ h2[tabindex="-1"]:focus {
   line-height: 1.4;
   text-align: left;
   white-space: normal;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
 }
 
 .term-tip-end {
@@ -1282,6 +1279,464 @@ tbody th {
 }
 
 /* ---------------------------------------------------------------------------------------------------------------
+ * Just changed
+ * ------------------------------------------------------------------------------------------------------------- */
+
+.panel-change {
+  border-left: 4px solid var(--primary);
+}
+
+.change-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+
+/* ---------------------------------------------------------------------------------------------------------------
+ * Weekly review: the status, the steps, the draft editor and the published text
+ * ------------------------------------------------------------------------------------------------------------- */
+
+.review-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.panel .review-head h2 {
+  margin: 0;
+}
+
+.review-tag {
+  display: inline-block;
+  padding: 0.0625rem 0.5rem;
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.tone-neutral {
+  border-color: var(--border);
+  background: #eef1f4;
+  color: #3b444e;
+}
+
+.tone-active {
+  border-color: #b9d0ee;
+  background: var(--selected);
+  color: var(--primary);
+}
+
+.tone-waiting {
+  border-color: var(--atrisk-border);
+  background: var(--atrisk-bg);
+  color: var(--atrisk-text);
+}
+
+.tone-good {
+  border-color: var(--clear-border);
+  background: var(--clear-bg);
+  color: var(--clear-text);
+}
+
+.tone-bad {
+  border-color: var(--short-border);
+  background: var(--short-bg);
+  color: var(--short-text);
+}
+
+.review-meta {
+  margin: 0 0 0.25rem;
+  font-size: 0.875rem;
+}
+
+.review-message {
+  font-weight: 500;
+}
+
+.review-intro {
+  max-width: 44rem;
+  font-size: 0.9375rem;
+}
+
+.review-note:not(:empty) {
+  margin: 0.75rem 0 0;
+  color: var(--danger);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* The steps: a numbered timeline. Each step's state is its text ("done", "waiting for approval") plus the color of
+ * its number and its status chip. */
+.steps {
+  counter-reset: step;
+  display: grid;
+  gap: 0;
+  max-width: 36rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  counter-increment: step;
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  min-height: 2.5rem;
+  padding: 0.3125rem 0 0.3125rem 2.375rem;
+  font-size: 0.9375rem;
+}
+
+/* The step number in a circle. */
+.step::before {
+  content: counter(step);
+  position: absolute;
+  top: 0.5rem;
+  left: 0;
+  width: 1.625rem;
+  height: 1.625rem;
+  border: 1px solid var(--control-border);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: calc(1.625rem - 2px);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The hairline from one step's number to the next. */
+.step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 2.125rem;
+  bottom: -0.5rem;
+  left: calc(0.8125rem - 0.5px);
+  border-left: 1px solid var(--border);
+}
+
+.step-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: #eef1f4;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.step-running .step-status {
+  background: var(--selected);
+  color: var(--primary);
+}
+
+.step-running::before {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+/* The one animation in the app: a small pulsing dot while a step runs. */
+.step-running .step-status::before {
+  content: "";
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: currentColor;
+  animation: step-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes step-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.step-done .step-status {
+  background: var(--clear-bg);
+  color: var(--clear-text);
+}
+
+.step-done::before {
+  border-color: var(--clear-text);
+  background: var(--clear-bg);
+  color: var(--clear-text);
+}
+
+.step-waiting .step-status {
+  border-color: var(--atrisk-border);
+  background: var(--atrisk-bg);
+  color: var(--atrisk-text);
+}
+
+.step-waiting::before {
+  border-color: var(--atrisk-text);
+  background: var(--atrisk-bg);
+  color: var(--atrisk-text);
+}
+
+.step-failed .step-status {
+  border-color: var(--short-border);
+  background: var(--short-bg);
+  color: var(--short-text);
+}
+
+.step-failed::before {
+  border-color: var(--short-text);
+  background: var(--short-bg);
+  color: var(--short-text);
+}
+
+.step-skipped .step-label {
+  color: var(--muted);
+}
+
+.step-skipped .step-status {
+  border: 1px dashed var(--control-border);
+  background: var(--panel);
+}
+
+.step-skipped::before {
+  border-style: dashed;
+}
+
+.review-editor {
+  margin-top: 0.25rem;
+}
+
+.draft-note {
+  padding: 0.375rem 0.625rem;
+  border-left: 4px solid var(--atrisk-border);
+  border-radius: 0 6px 6px 0;
+  background: #fffaf0;
+  font-size: 0.875rem;
+}
+
+.review-hint {
+  margin: 0 0 0.375rem;
+}
+
+.review-input {
+  display: block;
+  width: 100%;
+  min-height: 14rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.review-input[aria-invalid="true"] {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
+}
+
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.review-editor .composer-bar {
+  flex-wrap: wrap;
+}
+
+.review-text {
+  max-width: 44rem;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: #fbfcfd;
+  font-size: 0.9375rem;
+}
+
+.review-text p,
+.review-text ul {
+  margin: 0 0 0.375rem;
+}
+
+.review-text ul {
+  padding-left: 1.25rem;
+}
+
+.review-text > :last-child {
+  margin-bottom: 0;
+}
+
+/* ---------------------------------------------------------------------------------------------------------------
+ * Memory: the last approved review, supplier records, decisions and the change log
+ * ------------------------------------------------------------------------------------------------------------- */
+
+.memory-intro {
+  font-size: 0.875rem;
+}
+
+.memory-block + .memory-block {
+  margin-top: 1rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--rule);
+}
+
+.panel .memory-block h3 {
+  margin-top: 0.75rem;
+}
+
+.memory-date {
+  margin: 0 0 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.memory-review-text.is-long {
+  max-height: 16rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.memory-explain {
+  font-size: 0.8125rem;
+}
+
+.supplier-list,
+.log-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.supplier-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin: 0 0 0.25rem;
+}
+
+.supplier-head .tag {
+  margin: 0;
+  white-space: normal;
+}
+
+.tag-likely {
+  background: var(--atrisk-bg);
+  color: var(--atrisk-text);
+}
+
+/* The last 8 days late at receipt, oldest first, as a row of small numbers. */
+.late-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0 0 0.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.late-cell {
+  min-width: 1.75rem;
+  padding: 0 0.25rem;
+  border-radius: 4px;
+  background: var(--clear-bg);
+  color: var(--clear-text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.6;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.late-cell.is-late {
+  background: var(--short-bg);
+  color: var(--short-text);
+}
+
+.supplier-stats {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.log-item {
+  font-size: 0.9375rem;
+}
+
+.log-when {
+  display: block;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.log-when .tag {
+  margin: 0 0 0 0.25rem;
+}
+
+.log-text {
+  display: block;
+  margin: 0;
+}
+
+.log-details > summary {
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+/* The disclosure marker and the time share the first line; the change itself goes under them. */
+.log-details > summary .log-when {
+  display: inline;
+}
+
+.log-details > summary .log-text {
+  display: block;
+}
+
+.log-details[open] > summary {
+  margin-bottom: 0.375rem;
+}
+
+.log-lines {
+  margin: 0 0 0.375rem 1.25rem;
+  padding: 0;
+  font-size: 0.875rem;
+}
+
+.log-source-label {
+  margin: 0.25rem 0 0.125rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* The pasted text, as written: plain text with its line breaks. */
+.log-source {
+  margin: 0;
+  padding: 0.5rem 0.625rem;
+  border-left: 3px solid var(--border);
+  background: #fbfcfd;
+  font-size: 0.875rem;
+  white-space: pre-wrap;
+}
+
+/* ---------------------------------------------------------------------------------------------------------------
  * Confirmation dialog
  * ------------------------------------------------------------------------------------------------------------- */
 
@@ -1291,7 +1746,6 @@ tbody th {
   border: 1px solid var(--border);
   border-radius: 10px;
   color: var(--text);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
 }
 
 .confirm-dialog::backdrop {
@@ -1320,5 +1774,6 @@ tbody th {
   *::before,
   *::after {
     transition: none !important;
+    animation: none !important;
   }
 }
