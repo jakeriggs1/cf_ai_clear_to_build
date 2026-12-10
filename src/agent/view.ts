@@ -544,6 +544,7 @@ export function optionsView(result: FixOptionsResult, plan: Plan): OptionsView {
 function optionView(option: FixOption, rank: number, plan: Plan): OptionView {
   const selected = option.effects.filter((e) => e.buildId === option.buildId);
   const others = option.effects.filter((e) => e.buildId !== option.buildId);
+  const ordered = [...selected, ...others];
   return {
     optionId: option.id,
     rank,
@@ -551,10 +552,43 @@ function optionView(option: FixOption, rank: number, plan: Plan): OptionView {
     typeLabel: OPTION_TYPE_LABELS[option.type],
     title: optionTitle(option, plan),
     summary: optionSentence(option, plan),
+    confirmText: optionConfirmText(option, ordered, plan),
     shipment: option.shipment,
     selectedOnTime: option.selectedOnTime,
-    effects: [...selected, ...others].map(effectView),
+    effects: ordered.map(effectView),
   };
+}
+
+/**
+ * The question the confirmation dialog asks before an option is applied (Requirement 11.12): what the option does,
+ * naming both ends of a transfer, then its effect on every build whose promised days late it changes, the selected
+ * build first (`ordered`). The effect wording matches optionSentence. For VNL-2072 after the sample email: "Ship 56
+ * OPT-SR8 from Reno to Venlo, arriving Thu Dec 17? VNL-2072 goes from 6 days late to on time, VNL-2071 from 9 to 1.
+ * No Reno build gets later."
+ */
+function optionConfirmText(option: FixOption, ordered: readonly OptionEffect[], plan: Plan): string {
+  const { action } = option;
+  const question =
+    action.type === "transfer"
+      ? `Ship ${formatQty(action.qty)} ${action.partId} from ${partnerCity(plan, action.fromPartnerId)} to ` +
+        `${partnerCity(plan, action.toPartnerId)}, arriving ${formatDateShort(action.arrivalDate)}?`
+      : `Put ${option.buildId} first in line for ${action.partId} in ${partnerCity(plan, action.partnerId)}?`;
+  const effects = ordered
+    .map((e, i) => (i === 0 ? `${e.buildId} goes ${effectFromTo(e, false)}` : `${e.buildId} ${effectFromTo(e, true)}`))
+    .join(", ");
+
+  let text = effects === "" ? question : `${question} ${effects}.`;
+  if (action.type === "transfer") text += ` No ${partnerCity(plan, action.fromPartnerId)} build gets later.`;
+  else if (ordered.every((e) => e.buildId === option.buildId)) text += " Nothing else changes.";
+  return text;
+}
+
+// "from 6 days late to on time", or "from 9 to 1" when `compact` and both sides are a number of days late.
+function effectFromTo(e: OptionEffect, compact: boolean): string {
+  const a = e.beforeDaysLate;
+  const b = e.afterDaysLate;
+  if (compact && a !== null && b !== null && a > 0 && b > 0) return `from ${formatQty(a)} to ${formatQty(b)}`;
+  return `from ${formatDaysLate(a)} to ${formatDaysLate(b)}`;
 }
 
 function optionTitle(option: FixOption, plan: Plan): string {

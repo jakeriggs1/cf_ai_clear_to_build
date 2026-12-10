@@ -1,5 +1,5 @@
 // The visitor's Plan_Agent: one Agents SDK agent per Visitor_Id, backed by a SQLite Durable Object (Requirements 1.5,
-// 2, 5, 6, 12, 15 and 17.8).
+// 2, 5, 6, 11.13 to 11.15, 12, 15 and 17.8).
 //
 // The agent holds the visitor's plan and history in SQLite (./store), calculates it with the Planning_Engine on
 // today's UTC date, and keeps a view of the result in its synced state (./view, src/shared/protocol.ts). The SDK
@@ -30,7 +30,7 @@ import { z } from "zod";
 import type { ModelRunner } from "../ai/client";
 import { runnerFor } from "../ai/stub";
 import { currentAvailability, releaseOpenReservations } from "./budget";
-import { applyCard, discardCard, editCard, explainOptionsOnce, manualCard, sendMessage } from "./chat";
+import { applyCard, discardCard, editCard, explainFix, explainOptionsOnce, manualCard, sendMessage } from "./chat";
 import type { ChatHost } from "./chat";
 import {
   activeReview,
@@ -40,6 +40,7 @@ import {
   getMeta,
   getUsageRow,
   inTransaction,
+  insertDecision,
   insertReview,
   latestPublished,
   listCallRecords,
@@ -52,7 +53,9 @@ import {
   setMeta,
   updateReview,
 } from "./store";
+import type { DecisionRecord } from "./store";
 import {
+  buildDiffViews,
   CHAT_HISTORY,
   chatMessageView,
   emptyPlanViews,
@@ -61,8 +64,12 @@ import {
   USAGE_RECENT,
   usageReport,
 } from "./view";
-import type { PlanViews } from "./view";
+import type { DecisionDetails, PlanViews } from "./view";
+import { applyOption as applyFixOption, ChangeError } from "../engine/apply";
 import { calculate } from "../engine/calculate";
+import { diff } from "../engine/diff";
+import { fixOptions } from "../engine/options";
+import type { Plan } from "../engine/types";
 import { buildSample } from "../sample/sample";
 import { startOfDayMs, todayUtc } from "../shared/clock";
 import { hashIp } from "../shared/ip-hash";
@@ -89,6 +96,10 @@ const HISTORY_READ_LIMIT = 50;
 // The callables' arguments. Each callable takes one object, sent by the client as `client.call(name, [args])`.
 const LoadSampleArgs = z.strictObject({ replace: z.boolean().optional() });
 const SelectBuildArgs = z.strictObject({ buildId: z.string().min(1).max(40).nullable() });
+const ApplyOptionArgs = z.strictObject({ buildId: z.string().min(1).max(40), optionId: z.string().min(1).max(200) });
+
+/** What applyOption answers when the option is no longer among the build's options, or no longer applies. */
+export const STALE_OPTION_TEXT = "This option no longer matches the plan. The options have been recalculated.";
 
 const OK: Ack = { ok: true };
 
@@ -108,6 +119,12 @@ function notAvailableYet(): Ack {
 
 function errorName(error: unknown): string {
   return error instanceof Error ? error.name : "unknown";
+}
+
+/** The id of the lot that `after` has and `before` doesn't: the transfer lot a transfer option added. */
+function addedLotId(before: Plan, after: Plan): string | null {
+  const known = new Set(before.lots.map((l) => l.id));
+  return after.lots.find((l) => !known.has(l.id))?.id ?? null;
 }
 
 export class PlanAgent extends Agent<Env, ClientState> {
@@ -336,13 +353,82 @@ export class PlanAgent extends Agent<Env, ClientState> {
     return manualCard(this.chatHost());
   }
 
-  // The callables below are filled in by later tasks. They are declared now so the client protocol is complete.
-
-  /** Task 9.7: apply a fix option and record the decision. */
+  /**
+   * Applies one of a Short build's fix options and records the decision (Requirements 11.13 to 11.15). The client
+   * asks the planner first, with the option's `confirmText` (Requirement 11.12).
+   *
+   * 1. The options are calculated again on the current plan. An option id that is no longer among them, because the
+   *    plan changed since the options were shown or the option was already applied, is refused with STALE, and the
+   *    options panel is recalculated.
+   * 2. The plan with the option applied and the decision are written in one storage transaction. A transfer takes
+   *    the shipped quantity off the sending partner's stock and adds a transfer lot (TR-n) at the receiving partner;
+   *    first in line stores the build's rank for that partner and part. The decision's details hold the option's
+   *    action, its id and, for a transfer, the new lot's id.
+   * 3. The builds whose headline changed go into `lastChange`, the board and the selected build are recalculated,
+   *    and the fix explanation streams into the chat in the background, as for selectBuild.
+   */
   @callable()
-  async applyOption(_args: CallableArgs["applyOption"]): Promise<Ack> {
-    return notAvailableYet();
+  async applyOption(args: CallableArgs["applyOption"]): Promise<Ack> {
+    const parsed = ApplyOptionArgs.safeParse(args);
+    if (!parsed.success) return refusal("BAD_INPUT", "Apply option takes { buildId: string, optionId: string }.");
+    this.markActivity();
+    if (this.state.busy !== null) return refusal("BUSY", "Another action is still running. Try again in a moment.");
+
+    const sql = this.ctx.storage.sql;
+    const plan = loadPlan(sql);
+    if (plan === null) return refusal("NO_PLAN", "There is no plan yet. Load the sample first.");
+    const { buildId, optionId } = parsed.data;
+    if (!plan.builds.some((b) => b.id === buildId)) return refusal("UNKNOWN_BUILD", "That build is not in the plan.");
+
+    const today = todayUtc();
+    const option = fixOptions(plan, today, buildId).options.find((o) => o.id === optionId);
+    if (option === undefined) return this.staleOption();
+
+    let fixed: Plan;
+    try {
+      fixed = applyFixOption(plan, option.action);
+    } catch (error) {
+      if (error instanceof ChangeError) return this.staleOption();
+      logError("apply_option_failed", { v: this.name, code: errorName(error) });
+      return refusal("INTERNAL", "The option could not be applied. Try again.");
+    }
+
+    const lotId = option.action.type === "transfer" ? addedLotId(plan, fixed) : null;
+    const details: DecisionDetails =
+      lotId === null
+        ? { action: option.action, optionId: option.id }
+        : { action: option.action, optionId: option.id, lotId };
+    const decision: DecisionRecord<DecisionDetails> = {
+      id: crypto.randomUUID(),
+      createdAt: Date.now(),
+      buildId,
+      optionType: option.type,
+      details,
+    };
+    try {
+      inTransaction(this.ctx.storage, () => {
+        savePlan(sql, fixed);
+        insertDecision(sql, decision);
+      });
+    } catch (error) {
+      logError("apply_option_failed", { v: this.name, code: errorName(error) });
+      return refusal("INTERNAL", "The option could not be applied. Try again.");
+    }
+
+    const after = calculate(fixed, today);
+    const diffs = diff(calculate(plan, today), after);
+    this.refresh({ lastChange: { builds: buildDiffViews(diffs, fixed) } });
+    log("option_applied", { v: this.name, kind: option.type });
+    try {
+      this.inBackground(explainFix(this.chatHost(), option, diffs, fixed, after));
+    } catch (error) {
+      // The fix is applied and shown; only its written explanation is missing.
+      logError("explain_fix_failed", { v: this.name, code: errorName(error) });
+    }
+    return OK;
   }
+
+  // The callables below are filled in by later tasks. They are declared now so the client protocol is complete.
 
   /** Task 10: start the weekly review. */
   @callable()
@@ -437,6 +523,12 @@ export class PlanAgent extends Agent<Env, ClientState> {
       broadcast: (message) => this.broadcast(JSON.stringify(message)),
       markActivity: () => this.markActivity(),
     };
+  }
+
+  /** Recalculates the options panel and refuses an option that no longer matches the plan. */
+  private staleOption(): Ack {
+    this.refresh();
+    return refusal("STALE", STALE_OPTION_TEXT);
   }
 
   /** Records visitor activity (Requirement 14.4). Scheduled runs don't call this. */
