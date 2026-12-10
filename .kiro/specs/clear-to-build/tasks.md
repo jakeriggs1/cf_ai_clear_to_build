@@ -541,7 +541,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - _Requirements: 21.3, 21.4, 21.5, 26.1_
 
 - [ ] 16. Write the docs and publish
-  - [ ] 16.1 Write the README
+  - [x] 16.1 Write the README
     - The README covers, in order:
       1. The name, the pitch, the live link and the screenshot.
       2. "Try it in two minutes".
