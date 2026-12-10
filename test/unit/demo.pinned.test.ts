@@ -511,26 +511,40 @@ describe.each(LOAD_DAYS)("the demo on D0 = %s", (d0) => {
       }
       return count;
     };
-    const WARM_UP_RUNS = 5;
-    const TIMED_RUNS = 50;
+    // Alone, the batch medians are about 1.1 to 1.4 ms. When the whole unit project runs, the property tests in the
+    // other workers compete for the CPU, and the medians measured 3.3 to 4.2 ms. So the test warms the JIT up with 20
+    // runs, then times 3 batches of 50 runs and checks the fastest batch's median. Each batch is a full median of 50
+    // runs against the same 5 ms limit. The extra batches give a short burst of load elsewhere on the machine three
+    // chances to pass instead of one.
+    const WARM_UP_RUNS = 20;
+    const BATCHES = 3;
+    const RUNS_PER_BATCH = 50;
     const LIMIT_MS = 5;
 
-    it(`calculates the sample and every Short build's options in under ${LIMIT_MS} ms, median of ${TIMED_RUNS} runs`, () => {
-      for (let i = 0; i < WARM_UP_RUNS; i++) expect(run()).toBe(4);
-
+    const timeBatch = (): number => {
       const times: number[] = [];
       let options = 0;
-      for (let i = 0; i < TIMED_RUNS; i++) {
+      for (let i = 0; i < RUNS_PER_BATCH; i++) {
         const start = performance.now();
         options += run();
         times.push(performance.now() - start);
       }
       // Using the results keeps the runs from being optimized away.
-      expect(options).toBe(4 * TIMED_RUNS);
-
+      expect(options).toBe(4 * RUNS_PER_BATCH);
       times.sort((a, b) => a - b);
-      const median = (times[TIMED_RUNS / 2 - 1] + times[TIMED_RUNS / 2]) / 2;
-      expect(median, `median of ${TIMED_RUNS} runs, in ms`).toBeLessThan(LIMIT_MS);
+      return (times[RUNS_PER_BATCH / 2 - 1] + times[RUNS_PER_BATCH / 2]) / 2;
+    };
+
+    it(`calculates the sample and every Short build's options in under ${LIMIT_MS} ms, median of ${RUNS_PER_BATCH} runs`, () => {
+      for (let i = 0; i < WARM_UP_RUNS; i++) expect(run()).toBe(4);
+
+      const medians: number[] = [];
+      for (let b = 0; b < BATCHES; b++) medians.push(timeBatch());
+
+      const fastest = Math.min(...medians);
+      const shown = medians.map((m) => m.toFixed(2)).join(", ");
+      expect(fastest, `fastest of ${BATCHES} batch medians (${shown}), ${RUNS_PER_BATCH} runs each, in ms`)
+        .toBeLessThan(LIMIT_MS);
     });
   });
 });

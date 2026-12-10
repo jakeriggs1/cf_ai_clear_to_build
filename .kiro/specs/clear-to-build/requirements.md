@@ -108,8 +108,9 @@ Supply chain terms:
 - **Fix option**: a change the Planning_Engine proposes for a Short build: **first in line** (the build claims a part
   ahead of lower-priority builds) or **transfer** (ship stock from another partner).
 - **Decision**: a fix option the planner applied, with its time and details.
-- **What changed**: the build-by-build comparison of two calculated results (status, days late, gating part), plus the
-  changes and decisions recorded between their dates.
+- **What changed**: the build-by-build comparison of two calculated results, listing each build whose status or days
+  late differs, or whose gating part differs while the build is At risk or Short, plus the changes and decisions
+  recorded between their dates.
 - **Weekly review**: a published summary of what changed since the last approved review, with asks to suppliers and
   partners.
 - **Baseline**: the calculated result stored with the last approved weekly review.
@@ -314,8 +315,8 @@ never changes my plan.
    and reduce the lot's open quantity, closing the lot when nothing remains open.
 9. WHEN the planner clicks Discard, THE Plan_Agent SHALL mark the card's changes as discarded and leave the plan
    unchanged.
-10. WHEN changes are applied, THE Board_UI SHALL list each build whose status, days late or gating part changed, with
-    the values before and after.
+10. WHEN changes are applied, THE Board_UI SHALL list each build whose status or days late differs from before the
+    changes, or whose gating part differs while the build is At risk or Short, with the values before and after.
 11. WHEN changes are applied, THE Chat_Assistant SHALL stream a short explanation of what changed, written from the
     calculated before and after results.
 12. WHEN the sample email's change is applied, THE Planning_Engine SHALL return VNL-2071 Short 9 days late, VNL-2072

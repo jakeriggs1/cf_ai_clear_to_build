@@ -22,8 +22,8 @@ These rules hold after every task (Requirements 23.9 and 25.4):
 
 ## Tasks
 
-- [ ] 1. Set up git and the project skeleton
-  - [-] 1.1 Install MinGit and start the repository
+- [x] 1. Set up git and the project skeleton
+  - [x] 1.1 Install MinGit and start the repository
     - Download the latest 64-bit MinGit zip from the git-for-windows releases page into `C:\Users\riggsy\Tools\MinGit`
       and call git by full path.
     - Check whether this MinGit build includes Git Credential Manager, and note the answer for task 16.3.
@@ -35,7 +35,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       - everything in `.kiro/` except `.kiro/specs/`.
     - Commit `IDEA.md`, `PROMPTS.md`, `research/IDEATION.md` and `.kiro/specs/clear-to-build/`.
     - _Requirements: 19.7, 25.2, 25.3_
-  - [~] 1.2 Create the project skeleton and tooling
+  - [x] 1.2 Create the project skeleton and tooling
     - Write `package.json`:
       - runtime dependencies: `agents` and `zod` 4.5 or later;
       - dev dependencies: `wrangler`, `typescript`, `vitest` 4.1 or later, `@cloudflare/vitest-plugin` 1.9.1 or
@@ -53,23 +53,23 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - Run `npm install`, `npm run typecheck`, `npm run build:client` and `npm test` with one placeholder test in each
       project.
     - _Requirements: 19.1, 19.2, 21.6, 22.1, 22.2, 22.4, 22.5, 23.8_
-  - [~] 1.3 Write the structured log helper
+  - [x] 1.3 Write the structured log helper
     - In `src/shared/log.ts`, `log(evt, fields)` writes one JSON line with only the allowlisted keys and cuts `v` to 8
       characters.
     - _Requirements: 22.6_
-  - [~] 1.4 Write property test for the log helper
+  - [x] 1.4 Write property test for the log helper
     - **Property 27: Log records contain only allowed fields**
     - **Validates: Requirements 22.6**
 
-- [ ] 2. Build the Planning_Engine core
-  - [~] 2.1 Write the date helpers
+- [x] 2. Build the Planning_Engine core
+  - [x] 2.1 Write the date helpers
     - In `src/engine/dates.ts`: `toDay`, `toIso`, `addDays`, `daysBetween` and `weekday`. They use UTC day numbers
       only, with no clock, and `toDay` throws on an invalid date.
     - _Requirements: 3.14_
-  - [~] 2.2 Write property test for the date helpers
+  - [x] 2.2 Write property test for the date helpers
     - **Property 7: Date helpers round trip and agree on weekdays**
     - **Validates: Requirements 3.14, 5.5**
-  - [~] 2.3 Write the engine types and likely dates
+  - [x] 2.3 Write the engine types and likely dates
     - In `src/engine/types.ts`, define the `Plan`, `Lot`, `Receipt`, `CalculatedResult`, `BuildResult`, `BuildView`
       and `PartCoverage` types from the design.
     - In `src/engine/likely.ts`:
@@ -77,10 +77,10 @@ These rules hold after every task (Requirements 23.9 and 25.4):
         below 0;
       - `daysLateAtReceipt`.
     - _Requirements: 4.2, 4.3, 4.7_
-  - [~] 2.4 Write property test for likely dates
+  - [x] 2.4 Write property test for likely dates
     - **Property 8: Likely dates follow the supplier record**
     - **Validates: Requirements 4.2, 4.3, 4.7**
-  - [~] 2.5 Write `calculate(plan, asOf)`
+  - [x] 2.5 Write `calculate(plan, asOf)`
     - In `src/engine/calculate.ts`, build the supply events per partner and part:
       - stock on hand on the as-of date;
       - open lots at `max(asOf, date)`, with past-due lots flagged;
@@ -92,35 +92,35 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - Set the status from the two views.
     - The engine imports nothing outside `src/engine/` and never mutates its input.
     - _Requirements: 3.1, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 3.9, 3.10, 3.11, 3.12, 3.13, 4.1, 4.4, 4.5, 4.6_
-  - [~] 2.6 Write property test for determinism and purity
+  - [x] 2.6 Write property test for determinism and purity
     - **Property 1: The engine is deterministic and pure**
     - **Validates: Requirements 3.1, 3.2**
-  - [~] 2.7 Write property test against a reference model
+  - [x] 2.7 Write property test against a reference model
     - Write a day-by-day reference model in the test file and compare it with the engine on generated plans.
     - **Property 2: The engine matches a reference model**
     - **Validates: Requirements 3.3, 3.4, 3.5, 3.7, 3.8, 3.9**
-  - [~] 2.8 Write property test for the derived build fields
+  - [x] 2.8 Write property test for the derived build fields
     - **Property 3: The derived build fields follow their formulas**
     - **Validates: Requirements 3.10, 3.11**
-  - [~] 2.9 Write property test for partner isolation
+  - [x] 2.9 Write property test for partner isolation
     - **Property 4: Partners are isolated**
     - **Validates: Requirements 3.6**
-  - [~] 2.10 Write property test for past-due lots
+  - [x] 2.10 Write property test for past-due lots
     - **Property 5: Past-due lots arrive on the as-of date**
     - **Validates: Requirements 3.12**
-  - [~] 2.11 Write property test for supply allocation
+  - [x] 2.11 Write property test for supply allocation
     - **Property 6: Allocations never exceed supply**
     - **Validates: Requirements 3.13**
-  - [~] 2.12 Write property test for status
+  - [x] 2.12 Write property test for status
     - **Property 9: Status follows the two views**
     - **Validates: Requirements 4.1, 4.4, 4.5, 4.6**
-  - [~] 2.13 Write engine example tests
+  - [x] 2.13 Write engine example tests
     - Cover a build on time, a late lot, a split lot, no supply, kit days, claim-order ties, the gating-part
       tie-break, an existing first-in-line rank and a past-due lot, each with a small hand-checked plan.
     - _Requirements: 3.8, 3.9, 3.11, 3.12, 23.1_
 
-- [ ] 3. Build the sample dataset
-  - [~] 3.1 Check the invented names
+- [x] 3. Build the sample dataset
+  - [x] 3.1 Check the invented names
     - Run a web search for each invented supplier, partner and site name in `IDEA.md`:
       - suppliers: Halvorsen Compute, Marrow Bay Networks, Prismline Optics, Voltridge Power and Kettle Creek Cable &
         Rack;
@@ -130,7 +130,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - Record the result in `research/IDEATION.md`. If a name changes, update `IDEA.md`, the requirements and the
       design.
     - _Requirements: 2.10, 25.5, 25.6_
-  - [~] 3.2 Write the Sample_Seeder
+  - [x] 3.2 Write the Sample_Seeder
     - In `src/sample/sample.ts`, `buildSample(d0)` returns the full plan from `IDEA.md`, with every date set as
       D0 plus its offset. It includes:
       - the partners, the lane and the suppliers with their 8 receipts each;
@@ -139,20 +139,20 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       - the D-7 plan, in which PO-4480 is promised for D+20 and the 40 CBL-DAC are not yet received.
     - It also returns the sample email and the chip texts with their dates filled in.
     - _Requirements: 2.2, 2.3, 2.4, 2.5, 2.10, 9.5, 9.7_
-  - [~] 3.3 Write property test for the seeded dates
+  - [x] 3.3 Write property test for the seeded dates
     - **Property 10: The seeded sample is relative to D0**
     - **Validates: Requirements 2.2**
-  - [~] 3.4 Write the pinned tests for the loaded sample
+  - [x] 3.4 Write the pinned tests for the loaded sample
     - Test for D0 = 2026-12-09 and for D0 = 2027-02-27:
       - after load, 7 builds are Clear and RNO-1044 is At risk, with likely PDU-3P coverage on D+36, an earliest
         start of D+38 and 5 days late;
       - the D-7 baseline has all 8 builds Clear;
       - PO-4480 has three dates;
-      - Voltridge's likely delay is 9.
+      - Kestrand's likely delay is 9.
     - _Requirements: 2.3, 2.4, 2.5, 4.8, 4.9, 23.1_
 
-- [ ] 4. Read and apply changes
-  - [~] 4.1 Write the change schemas and validation
+- [x] 4. Read and apply changes
+  - [x] 4.1 Write the change schemas and validation
     - In `src/ai/schemas.ts`, write `ChangeInput`, `LotRef` and `RouteOutput` in zod, with the JSON Schema produced
       by `z.toJSONSchema`.
     - In `src/engine/validate.ts`:
@@ -162,16 +162,16 @@ These rules hold after every task (Requirements 23.9 and 25.4):
         `QTY_NOT_POSITIVE_INT`, `BAD_DATE`, `DATE_OUT_OF_RANGE`, `SPLIT_SUM`, `RECEIVED_OVER_OPEN`, `MISSING_FIELD`
         or `TOO_MANY_CHANGES`.
     - _Requirements: 7.3, 7.4, 7.5, 7.6, 7.7, 7.8, 7.9, 7.10, 7.13, 20.4_
-  - [~] 4.2 Write property test for change validation
+  - [x] 4.2 Write property test for change validation
     - **Property 12: Change validation accepts valid changes and names each failure**
     - **Validates: Requirements 7.3, 7.6, 7.7, 7.8, 7.9, 7.10, 20.4**
-  - [~] 4.3 Write property test for number coercion
+  - [x] 4.3 Write property test for number coercion
     - **Property 13: Number coercion round trips**
     - **Validates: Requirements 7.5**
-  - [~] 4.4 Write property test for the lot resolver
+  - [x] 4.4 Write property test for the lot resolver
     - **Property 14: The lot resolver reports ambiguity**
     - **Validates: Requirements 7.13**
-  - [~] 4.5 Write `applyChanges` and `applyOption`
+  - [x] 4.5 Write `applyChanges` and `applyOption`
     - In `src/engine/apply.ts`, both work on a copy of the plan:
       - a lot date change, and a split into `PO-xxxx.1`, `PO-xxxx.2`, both add date-history events;
       - a quantity change;
@@ -182,10 +182,10 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       - a first-in-line option sets ranks.
     - Any invalid change throws, and the input plan is left as it was.
     - _Requirements: 4.7, 8.6, 8.7, 8.8, 11.13, 11.14_
-  - [~] 4.6 Write property test for applying changes
+  - [x] 4.6 Write property test for applying changes
     - **Property 15: Applying changes is atomic and conserves quantities**
     - **Validates: Requirements 8.6, 8.7, 8.8, 11.13**
-  - [~] 4.7 Write the pinned tests for the sample updates
+  - [x] 4.7 Write the pinned tests for the sample updates
     - After the sample email's split:
       - VNL-2071 is Short 9 days late, VNL-2072 Short 6 days late and VNL-2073 Short 2 days late;
       - all three start on D+18 at the earliest, gated by OPT-SR8, with projected site dates of D+28;
@@ -194,16 +194,16 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - The expected split change from the sample email passes `validateChanges`.
     - _Requirements: 7.14, 8.12, 8.13, 9.9, 23.1_
 
-- [ ] 5. Calculate fix options, what changed and review asks
-  - [~] 5.1 Write the diff
+- [x] 5. Calculate fix options, what changed and review asks
+  - [x] 5.1 Write the diff
     - In `src/engine/diff.ts`:
       - `headline(buildResult)` uses the likely view for At risk and the promised view otherwise;
       - `diff(before, after)` compares status, days late and gating part.
     - _Requirements: 12.5, 13.6_
-  - [~] 5.2 Write property test for the diff
+  - [x] 5.2 Write property test for the diff
     - **Property 23: The diff lists exactly the builds that changed**
     - **Validates: Requirements 12.5, 13.6**
-  - [~] 5.3 Write `fixOptions`
+  - [x] 5.3 Write `fixOptions`
     - In `src/engine/options.ts`, calculate the candidates:
       - a first-in-line candidate that jumps only the lower-priority builds;
       - a transfer of the shortfall from each partner with a lane and enough stock.
@@ -213,28 +213,28 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - Record each candidate's effects and rank the candidates by the design's ranking key.
     - Return a reason when nothing is found.
     - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 11.7, 11.8, 11.10_
-  - [~] 5.4 Write property test for the first-in-line option
+  - [x] 5.4 Write property test for the first-in-line option
     - **Property 19: First in line is offered exactly when a lower-priority build is ahead**
     - **Validates: Requirements 11.2**
-  - [~] 5.5 Write property test for transfer options
+  - [x] 5.5 Write property test for transfer options
     - **Property 20: Transfers ship the shortfall and harm nobody at the sender**
     - **Validates: Requirements 11.3, 11.4, 11.5, 11.7**
-  - [~] 5.6 Write property test for option effects
+  - [x] 5.6 Write property test for option effects
     - **Property 21: An option's effects equal a recalculation**
     - **Validates: Requirements 11.6**
-  - [~] 5.7 Write property test for option ranking
+  - [x] 5.7 Write property test for option ranking
     - **Property 22: Options are ranked by the ranking key**
     - **Validates: Requirements 11.8**
-  - [~] 5.8 Write the review asks
+  - [x] 5.8 Write the review asks
     - In `src/engine/asks.ts`, `reviewAsks` returns:
       - a confirm-dates ask for each supplier lot whose date changed since the baseline and that covers the gating
         part of a build that is not Clear;
       - a ship ask for each transfer decision since the baseline.
     - _Requirements: 13.7, 13.8_
-  - [~] 5.9 Write property test for review asks
+  - [x] 5.9 Write property test for review asks
     - **Property 24: Review asks match the rule**
     - **Validates: Requirements 13.7, 13.8**
-  - [~] 5.10 Write the pinned tests for options, the since-review panel and the review
+  - [x] 5.10 Write the pinned tests for options, the since-review panel and the review
     - The options for VNL-2072, in order:
       1. Ship 56 OPT-SR8 from Reno, arriving D+8. VNL-2072 ends 0 days late, VNL-2071 1 and VNL-2073 2, with no
          Reno build later.
@@ -245,24 +245,24 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       to D+27 on D-3 as its third date.
     - The demo review's changes and asks:
       - Prismline Optics to confirm PO-4471;
-      - Voltridge Power to confirm PO-4480;
+      - Kestrand Power to confirm PO-4480;
       - Basalt Integration to ship 56.
     - A plan with no possible fix returns the no-fix reason.
     - A timing test checks that the median over 50 runs of the sample plus all options is under 5 ms.
     - _Requirements: 11.10, 11.16, 11.17, 12.3, 12.4, 13.17, 22.8, 23.1_
 
-- [~] 6. Checkpoint: the engine is complete
+- [-] 6. Checkpoint: the engine is complete
   - Run the whole unit project. All examples, pinned results and properties 1 to 15 and 19 to 24 must pass, at 100
     or more runs each. Commit. Ask Jake only if a pinned result in `IDEA.md` can't be reproduced.
 
 - [ ] 7. Build the text and AI layer
-  - [~] 7.1 Write formatting and templates
+  - [ ] 7.1 Write formatting and templates
     - `src/text/format.ts` formats dates as weekday, month and day in UTC, and formats quantities.
     - `src/text/templates.ts` writes the plain-words lines of the change card, the explanations for a change, the
       options and a fix, the review draft, the model-unavailable and rate-limit notices, and the no-fix message.
     - Add unit tests on the sample.
     - _Requirements: 5.5, 8.1, 10.4, 10.5, 16.2, 21.2_
-  - [~] 7.2 Write the facts builders and the Fact_Checker
+  - [ ] 7.2 Write the facts builders and the Fact_Checker
     - `src/ai/facts.ts` builds the facts for a change, the options, an answer and the review from engine output. The
       change facts include the 40 optics on hand and the 112 needed for the sample.
     - `src/ai/fact-check.ts`:
@@ -270,10 +270,10 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       - finds dates in each supported format and numbers;
       - returns the values that don't match.
     - _Requirements: 10.1, 10.2_
-  - [~] 7.3 Write property test for the Fact_Checker
+  - [ ] 7.3 Write property test for the Fact_Checker
     - **Property 18: The Fact_Checker accepts facts and catches anything else**
     - **Validates: Requirements 10.2**
-  - [~] 7.4 Write the prompts and prompt builders
+  - [ ] 7.4 Write the prompts and prompt builders
     - `src/ai/prompts.ts` holds `ROUTE_SYSTEM`, `ROUTE_USER`, `ROUTE_RETRY`, `ANSWER_SYSTEM`, `ANSWER_USER`,
       `EXPLAIN_SYSTEM` with its kind lines, `REVIEW_SYSTEM` and `REVIEW_RETRY`, as in the design.
     - The builders:
@@ -281,13 +281,13 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       - bound the answer context to 6 messages of 600 characters and under 6,000 estimated tokens;
       - filter lookup ids into known ids and `not_in_plan`.
     - _Requirements: 9.2, 9.3, 9.4, 9.8, 20.1_
-  - [~] 7.5 Write property test for the lookup filter
+  - [ ] 7.5 Write property test for the lookup filter
     - **Property 16: Lookup ids are filtered against the plan**
     - **Validates: Requirements 9.3**
-  - [~] 7.6 Write property test for the answer prompt bound
+  - [ ] 7.6 Write property test for the answer prompt bound
     - **Property 17: The answer prompt is bounded**
     - **Validates: Requirements 9.8**
-  - [~] 7.7 Write the AI_Client and its stub runner
+  - [ ] 7.7 Write the AI_Client and its stub runner
     - In `src/ai/client.ts`:
       - `runJson` sends `response_format` with the JSON Schema and accepts a string or an object in `response`;
       - `runStream` parses server-sent events and drops only an exact repeated raw line;
@@ -300,20 +300,20 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       local demo.
     - Add unit tests for each of these behaviors.
     - _Requirements: 7.2, 16.4, 16.5, 17.7, 18.1, 21.1, 22.1_
-  - [~] 7.8 Write the budget ledger
+  - [ ] 7.8 Write the budget ledger
     - In `src/budget/ledger.ts`, pure `reserve` and `settle` functions keyed by UTC day, refusing when committed
       plus reserved plus the estimate would exceed the budget.
     - _Requirements: 18.1, 18.2, 18.3, 18.5_
-  - [~] 7.9 Write property test for the budget ledger
+  - [ ] 7.9 Write property test for the budget ledger
     - **Property 25: The budget ledger never overspends**
     - **Validates: Requirements 18.1, 18.2, 18.3, 18.5**
 
 - [ ] 8. Build the Worker and the BudgetCounter
-  - [~] 8.1 Write the BudgetCounter Durable Object
+  - [ ] 8.1 Write the BudgetCounter Durable Object
     - In `src/budget/budget-counter.ts`, a SQLite Durable Object with `reserve` and `settle` RPC methods over the
       ledger, with the global budget from `GLOBAL_DAILY_NEURONS` (8,000).
     - _Requirements: 18.2, 18.4, 18.5_
-  - [~] 8.2 Write the Worker fetch handler
+  - [ ] 8.2 Write the Worker fetch handler
     - In `src/worker.ts`, handle only `/agents/plan-agent/{id}` and return 404 for anything else under `/agents/`:
       - check the v4 UUID and return 400 if it fails;
       - check `Origin` and return 403 if it differs;
@@ -322,10 +322,10 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       - add `nosniff` and `Referrer-Policy` to responses that aren't upgrades.
     - Export `PlanAgent`, `ReviewWorkflow` and `BudgetCounter`.
     - _Requirements: 1.3, 1.4, 17.1, 19.2, 19.3, 19.4_
-  - [~] 8.3 Write property test for the Visitor_Id validator
+  - [ ] 8.3 Write property test for the Visitor_Id validator
     - **Property 11: Visitor ids are validated exactly**
     - **Validates: Requirements 1.4**
-  - [~] 8.4 Write the Worker integration tests
+  - [ ] 8.4 Write the Worker integration tests
     - In the workers project, check:
       - 400 for bad ids and 404 for other agent paths, including the BudgetCounter;
       - 403 for a foreign `Origin`;
@@ -334,14 +334,14 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - _Requirements: 1.4, 17.1, 19.1, 19.2, 19.4_
 
 - [ ] 9. Build the Plan_Agent
-  - [~] 9.1 Write the storage layer
+  - [ ] 9.1 Write the storage layer
     - In `src/agent/store.ts`:
       - create the tables from the design;
       - read the `Plan` from SQLite and write a changed plan back inside `transactionSync`;
       - query the history: date events, changes and decisions since a date, and the baseline review;
       - trim the chat to 200 messages and the call log to 50 records.
     - _Requirements: 8.2, 8.6, 12.1, 13.16, 15.3_
-  - [~] 9.2 Write the PlanAgent core and view models
+  - [ ] 9.2 Write the PlanAgent core and view models
     - In `src/agent/plan-agent.ts`:
       - `initialState`, with `validateStateChange` refusing any write from a client;
       - `onStart` creates the tables;
@@ -352,7 +352,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - In `src/agent/view.ts`, build the board rows (both views when they differ, and "No supply"), the build detail
       (date history with a count, supplier record, past-due labels), the since-review panel and the memory panel.
     - _Requirements: 1.5, 2.1, 2.2, 2.6, 2.7, 2.8, 2.9, 5.1, 5.2, 5.3, 5.6, 6.1, 6.2, 6.3, 6.4, 6.5, 12.1, 12.2, 12.3, 15.1, 15.2, 17.8_
-  - [~] 9.3 Write the core Plan_Agent integration tests
+  - [ ] 9.3 Write the core Plan_Agent integration tests
     - Check:
       - two Visitor_Ids are isolated;
       - Load sample fills the board;
@@ -361,7 +361,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       - two connected clients get the same update;
       - no table holds an IP address after a session.
     - _Requirements: 1.5, 2.7, 2.9, 15.1, 15.2, 17.8, 23.5_
-  - [~] 9.4 Write the update path of the chat pipeline
+  - [ ] 9.4 Write the update path of the chat pipeline
     - In `src/agent/chat.ts`, `sendMessage` does this, in order:
       1. Applies the 4,000-character cap, both turn limiters and a budget reservation.
       2. Stores the message and discards a pending card.
@@ -372,7 +372,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - The callables `editCard` (re-checks the change), `applyCard` (one transaction, then refresh, then the
       what-changed list), `discardCard` and `manualCard`.
     - _Requirements: 7.1, 7.2, 7.11, 7.12, 7.13, 7.15, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.9, 8.10, 16.3, 17.2, 17.3, 17.4, 17.6, 20.3_
-  - [~] 9.5 Write the question and explanation paths
+  - [ ] 9.5 Write the question and explanation paths
     - For a question: filter the lookup ids, build the answer facts, stream with `chat-delta` broadcasts, fact-check
       the full text, and store the message with `unverifiedNumbers` when the check fails.
     - `streamExplanation` for a change, the options and a fix replaces the text with the template and sets
@@ -380,7 +380,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - The `other` kind gets a template reply.
     - When the model is unavailable, set `state.ai` and post the notice.
     - _Requirements: 9.1, 9.2, 10.1, 10.5, 10.6, 11.11, 16.1, 16.2, 20.2, 21.1_
-  - [~] 9.6 Write the chat integration tests
+  - [ ] 9.6 Write the chat integration tests
     - With the stub runner, check:
       - the sample email produces a card with the split;
       - invalid JSON then valid JSON makes two calls, with the errors in the second;
@@ -394,29 +394,29 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       - the turn limits refuse without a model call;
       - 4,000 characters are accepted and 4,001 refused.
     - _Requirements: 7.11, 7.12, 7.13, 7.15, 8.3, 8.5, 8.9, 9.2, 10.5, 10.6, 16.1, 16.2, 16.3, 17.2, 17.3, 17.4, 17.6, 20.2, 20.3_
-  - [~] 9.7 Write fix options and decisions in the agent
+  - [ ] 9.7 Write fix options and decisions in the agent
     - Selecting a Short build stores its options in the state and streams the options explanation once per option
       set.
     - `applyOption` re-checks the option against the current plan, applies it in one transaction, records a
       decision with its details and time, refreshes, and streams the fix explanation.
     - _Requirements: 11.1, 11.9, 11.11, 11.12, 11.13, 11.14, 11.15_
-  - [~] 9.8 Write the fix option integration tests
+  - [ ] 9.8 Write the fix option integration tests
     - After the sample email, selecting VNL-2072 shows the two options in order. Applying the first records a
       decision, adds the transfer lot, and gives the board from `IDEA.md`.
     - _Requirements: 11.15, 11.16, 11.17_
-  - [~] 9.9 Write activity tracking, the schedule and idle cleanup
+  - [ ] 9.9 Write activity tracking, the schedule and idle cleanup
     - Each callable updates `last_activity_at`.
     - `setSchedule` starts or cancels a 7-day `scheduleEvery` that calls `scheduledReview`. The schedule is off by
       default.
     - `idleCheck` runs 30 days after the latest activity and either reschedules itself or calls `destroy()`.
     - _Requirements: 14.1, 14.2, 14.4, 14.5_
-  - [~] 9.10 Write the schedule and cleanup integration tests
+  - [ ] 9.10 Write the schedule and cleanup integration tests
     - Check that the schedule is off by default, that turning it on creates the interval, and that `idleCheck` with
       activity older than 30 days deletes all data while newer activity reschedules it.
     - _Requirements: 14.1, 14.2, 14.4, 14.5_
 
 - [ ] 10. Build the Review_Workflow
-  - [~] 10.1 Write the workflow and the agent's review methods
+  - [ ] 10.1 Write the workflow and the agent's review methods
     - In `src/workflow/review-workflow.ts`, the steps run in order:
       1. `snapshot`
       2. `recalculate`
@@ -436,7 +436,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       - `onWorkflowProgress` and `onWorkflowError` map to the step states;
       - `scheduledReview`.
     - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.5, 13.6, 13.7, 13.8, 13.9, 13.10, 13.11, 13.12, 13.13, 13.14, 13.15, 13.16, 14.3, 22.3_
-  - [~] 10.2 Write the Review_Workflow integration tests
+  - [ ] 10.2 Write the Review_Workflow integration tests
     - Use `introspectWorkflowInstance` to check:
       - the step order and the progress states (queued, running, done, waiting);
       - `draft-1` failing and `draft-2` passing;
@@ -449,22 +449,22 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       - an idle scheduled run making no model call.
     - _Requirements: 10.3, 10.4, 13.2, 13.4, 13.5, 13.10, 13.12, 13.13, 13.14, 13.15, 14.3, 23.4_
 
-- [~] 11. Checkpoint: the server is complete
+- [ ] 11. Checkpoint: the server is complete
   - Run both test projects and the typecheck, and commit. All unit, property and integration tests must pass.
 
 - [ ] 12. Build the Board_UI
-  - [~] 12.1 Write the Visitor_Id helper
+  - [ ] 12.1 Write the Visitor_Id helper
     - `client/visitor.ts` reuses a stored valid id or creates one with `crypto.randomUUID()`. Unit test it with a
       fake `localStorage`.
     - _Requirements: 1.1, 1.2_
-  - [~] 12.2 Write the safe markdown tokenizer
+  - [ ] 12.2 Write the safe markdown tokenizer
     - `client/markdown.ts` turns text into paragraph, list and item tokens only, and a renderer builds them with
       `createElement` and `textContent`.
     - _Requirements: 19.5_
-  - [~] 12.3 Write property test for the tokenizer
+  - [ ] 12.3 Write property test for the tokenizer
     - **Property 26: Rendered text can't become HTML**
     - **Validates: Requirements 19.5**
-  - [~] 12.4 Write the shell, the board and the build detail
+  - [ ] 12.4 Write the shell, the board and the build detail
     - In `client/main.ts`, connect with `AgentClient` and re-render the screen from `ClientState`.
     - The header holds the as-of date, Load sample (with a confirm when a plan exists), Reset (with a confirm), Run
       weekly review and the weekly schedule switch.
@@ -474,7 +474,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       fix options with a confirm dialog.
     - It shows the reconnecting banner when the socket closes and the empty-state message when there is no plan.
     - _Requirements: 2.1, 2.6, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 6.1, 6.2, 6.3, 6.4, 6.5, 11.9, 11.10, 11.12, 12.2, 15.4_
-  - [~] 12.5 Write the chat panel
+  - [ ] 12.5 Write the chat panel
     - The chat log streams deltas and handles `chat-final` and `chat-replaced`.
     - The change card has Apply, Edit (a field form) and Discard, plus the checks.
     - Below the box sit the suggestion chips and the Paste sample email button.
@@ -482,7 +482,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - The panel shows a note on unverified answers, the model-unavailable and rate-limit notices, and the thinking
       state.
     - _Requirements: 8.1, 8.4, 9.5, 9.6, 9.7, 10.5, 10.6, 16.2, 17.5, 21.1, 21.2_
-  - [~] 12.6 Write the review panel, the memory panel and the layout
+  - [ ] 12.6 Write the review panel, the memory panel and the layout
     - The review panel shows the steps with their status labels, an editable draft, Approve, Reject and Run again.
     - The memory panel shows the last review, the supplier records, the decisions and the change log with its
       source text.
@@ -491,13 +491,13 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       a visible focus outline, keeps 4.5:1 contrast, and uses no external fonts.
     - The page uses `aria-live` regions and a native `<dialog>`.
     - _Requirements: 1.7, 12.1, 13.5, 13.11, 13.14, 21.2, 21.3, 21.4, 21.5_
-  - [~] 12.7 Run the App locally
+  - [ ] 12.7 Run the App locally
     - Run `npm run build:client` and `npx wrangler dev` as a background process, with `AI_STUB=1` in `.dev.vars`.
     - Walk the demo in a browser, fix any problems, then stop the process.
     - _Requirements: 15.3, 21.1, 21.2_
 
 - [ ] 13. Write the Smoke_Script
-  - [~] 13.1 Write and run the smoke script locally
+  - [ ] 13.1 Write and run the smoke script locally
     - `scripts/smoke.ts --url <base>` creates a fresh Visitor_Id and runs every step of the demo with checks:
       1. Load sample and check the board.
       2. Send the email and check the card.
@@ -515,24 +515,24 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - Run it against `wrangler dev` with the stub.
     - _Requirements: 23.6, 23.7, 28.1, 28.2, 28.3_
 
-- [~] 14. Checkpoint: the local demo works end to end
+- [ ] 14. Checkpoint: the local demo works end to end
   - All tests pass, the typecheck is clean, the local smoke run passes, and everything is committed.
 
 - [ ] 15. Deploy and verify live
-  - [~] 15.1 Deploy for the first time
+  - [ ] 15.1 Deploy for the first time
     - Jake runs `npx wrangler login` and signs in himself.
     - Confirm that the rate limiting bindings are accepted on the Free plan. If they aren't, switch the per-minute
       limits to a Durable Object counter and say so in the design.
     - With Jake's go, run `npm run deploy` and record the `workers.dev` URL.
     - _Requirements: 24.1, 24.2, 24.3_
-  - [~] 15.2 Run the live smoke and measure
+  - [ ] 15.2 Run the live smoke and measure
     - Run `node scripts/smoke.ts --url <live>` until it passes with real Llama 3.3 responses. Later fixes redeploy
       without asking again.
     - Record the Neurons per call kind and per typical turn.
     - Check the CPU time per request in Workers Logs against the 10 ms limit.
     - Check that the live browser connects under the CSP.
     - _Requirements: 7.14, 9.1, 13.17, 22.7, 24.4, 28.1_
-  - [~] 15.3 Capture screenshots and check accessibility
+  - [ ] 15.3 Capture screenshots and check accessibility
     - `scripts/screenshot.ts` uses `playwright-core` with `channel: "msedge"` and the live URL:
       - it saves `docs/screenshot.png` after demo step 4;
       - it takes a 375 px capture to check the one-column layout with no sideways scroll;
@@ -541,7 +541,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - _Requirements: 21.3, 21.4, 21.5, 26.1_
 
 - [ ] 16. Write the docs and publish
-  - [~] 16.1 Write the README
+  - [ ] 16.1 Write the README
     - The README covers, in order:
       1. The name, the pitch, the live link and the screenshot.
       2. "Try it in two minutes".
@@ -555,13 +555,13 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       9. The closing note and a pointer to `PROMPTS.md`.
     - Plain words, no hype words and no emoji.
     - _Requirements: 26.1, 26.2, 26.3, 26.4, 26.5, 26.6, 26.7, 26.8, 26.9, 26.10_
-  - [~] 16.2 Finish the prompt history and add the license
+  - [ ] 16.2 Finish the prompt history and add the license
     - Add Part 3 to `PROMPTS.md`: every system prompt and template from `src/ai/prompts.ts`, copied verbatim with
       the file path.
     - Check that every message Jake typed in this chat is logged verbatim.
     - Add an MIT `LICENSE` with Jake Riggs as the holder.
     - _Requirements: 25.2, 27.1, 27.2, 27.3, 27.4_
-  - [~] 16.3 Publish the repository
+  - [ ] 16.3 Publish the repository
     - Jake creates the empty public repository `cf_ai_clear_to_build` on github.com, with no README, license or
       `.gitignore`.
     - Scan the tree for secrets and for employer names.
@@ -570,7 +570,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       fine-grained token into the prompt himself. A token never goes into chat, a file or the remote URL.
     - Open the repository in a logged-out browser and confirm the README renders.
     - _Requirements: 19.6, 25.1, 25.2, 25.5, 25.7, 25.8, 25.9_
-  - [~] 16.4 Write the hand-back note
+  - [ ] 16.4 Write the hand-back note
     - Write `C:\Users\riggsy\Resume\Job Search\Cloudflare AI App\03 - Build result.md` with:
       - the live URL and the repo URL;
       - the final commit hash;
