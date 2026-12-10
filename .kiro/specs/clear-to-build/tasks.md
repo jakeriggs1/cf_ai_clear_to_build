@@ -449,22 +449,22 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       - an idle scheduled run making no model call.
     - _Requirements: 10.3, 10.4, 13.2, 13.4, 13.5, 13.10, 13.12, 13.13, 13.14, 13.15, 14.3, 23.4_
 
-- [-] 11. Checkpoint: the server is complete
+- [x] 11. Checkpoint: the server is complete
   - Run both test projects and the typecheck, and commit. All unit, property and integration tests must pass.
 
-- [ ] 12. Build the Board_UI
-  - [ ] 12.1 Write the Visitor_Id helper
+- [x] 12. Build the Board_UI
+  - [x] 12.1 Write the Visitor_Id helper
     - `client/visitor.ts` reuses a stored valid id or creates one with `crypto.randomUUID()`. Unit test it with a
       fake `localStorage`.
     - _Requirements: 1.1, 1.2_
-  - [ ] 12.2 Write the safe markdown tokenizer
+  - [x] 12.2 Write the safe markdown tokenizer
     - `client/markdown.ts` turns text into paragraph, list and item tokens only, and a renderer builds them with
       `createElement` and `textContent`.
     - _Requirements: 19.5_
-  - [ ] 12.3 Write property test for the tokenizer
+  - [x] 12.3 Write property test for the tokenizer
     - **Property 26: Rendered text can't become HTML**
     - **Validates: Requirements 19.5**
-  - [ ] 12.4 Write the shell, the board and the build detail
+  - [x] 12.4 Write the shell, the board and the build detail
     - In `client/main.ts`, connect with `AgentClient` and re-render the screen from `ClientState`.
     - The header holds the as-of date, Load sample (with a confirm when a plan exists), Reset (with a confirm), Run
       weekly review and the weekly schedule switch.
@@ -474,7 +474,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       fix options with a confirm dialog.
     - It shows the reconnecting banner when the socket closes and the empty-state message when there is no plan.
     - _Requirements: 2.1, 2.6, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 6.1, 6.2, 6.3, 6.4, 6.5, 11.9, 11.10, 11.12, 12.2, 15.4_
-  - [ ] 12.5 Write the chat panel
+  - [x] 12.5 Write the chat panel
     - The chat log streams deltas and handles `chat-final` and `chat-replaced`.
     - The change card has Apply, Edit (a field form) and Discard, plus the checks.
     - Below the box sit the suggestion chips and the Paste sample email button.
@@ -482,7 +482,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - The panel shows a note on unverified answers, the model-unavailable and rate-limit notices, and the thinking
       state.
     - _Requirements: 8.1, 8.4, 9.5, 9.6, 9.7, 10.5, 10.6, 16.2, 17.5, 21.1, 21.2_
-  - [ ] 12.6 Write the review panel, the memory panel and the layout
+  - [x] 12.6 Write the review panel, the memory panel and the layout
     - The review panel shows the steps with their status labels, an editable draft, Approve, Reject and Run again.
     - The memory panel shows the last review, the supplier records, the decisions and the change log with its
       source text.
@@ -491,13 +491,13 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       a visible focus outline, keeps 4.5:1 contrast, and uses no external fonts.
     - The page uses `aria-live` regions and a native `<dialog>`.
     - _Requirements: 1.7, 12.1, 13.5, 13.11, 13.14, 21.2, 21.3, 21.4, 21.5_
-  - [ ] 12.7 Run the App locally
+  - [x] 12.7 Run the App locally
     - Run `npm run build:client` and `npx wrangler dev` as a background process, with `AI_STUB=1` in `.dev.vars`.
     - Walk the demo in a browser, fix any problems, then stop the process.
     - _Requirements: 15.3, 21.1, 21.2_
 
-- [ ] 13. Write the Smoke_Script
-  - [ ] 13.1 Write and run the smoke script locally
+- [x] 13. Write the Smoke_Script
+  - [x] 13.1 Write and run the smoke script locally
     - `scripts/smoke.ts --url <base>` creates a fresh Visitor_Id and runs every step of the demo with checks:
       1. Load sample and check the board.
       2. Send the email and check the card.
@@ -515,7 +515,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - Run it against `wrangler dev` with the stub.
     - _Requirements: 23.6, 23.7, 28.1, 28.2, 28.3_
 
-- [ ] 14. Checkpoint: the local demo works end to end
+- [-] 14. Checkpoint: the local demo works end to end
   - All tests pass, the typecheck is clean, the local smoke run passes, and everything is committed.
 
 - [ ] 15. Deploy and verify live
