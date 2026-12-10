@@ -25,8 +25,22 @@ const ATTR_NAMES = [
   "aria-checked",
   "aria-hidden",
   "aria-live",
+  "aria-busy",
+  "aria-invalid",
+  "aria-keyshortcuts",
   "data-key",
   "data-scroll-key",
+  // Form controls (the chat box and the change card's edit form).
+  "for",
+  "name",
+  "rows",
+  "min",
+  "step",
+  "maxlength",
+  "inputmode",
+  "autocomplete",
+  "spellcheck",
+  "novalidate",
 ] as const;
 
 export type AttrName = (typeof ATTR_NAMES)[number];

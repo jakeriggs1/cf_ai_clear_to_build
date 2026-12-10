@@ -6,8 +6,9 @@
 // with `call(name, [args])`, which resolves with the callable's return value.
 //
 // Each panel is rebuilt only when the part of the state it shows has changed, and focus and scroll positions are
-// carried across the rebuild (render/focus.ts). The chat panel (task 12.5) and the review and memory panels (task
-// 12.6) are placeholders in index.html for now.
+// carried across the rebuild (render/focus.ts). The chat panel (render/chat.ts) keeps its own elements and updates
+// them in place, so it gets the broadcast messages and the chat history as well as each render. The review and
+// memory panels (task 12.6) are placeholders in index.html for now.
 //
 // While the socket is down, a "Reconnecting…" banner shows and every control that changes state is disabled
 // (Requirement 15.4). The first connect shows "Connecting to your plan…" in the board panel.
@@ -24,6 +25,7 @@ import type {
 } from "../src/shared/protocol";
 import { fill, type Child } from "./render/dom";
 import { renderBoard } from "./render/board";
+import { ChatPanel } from "./render/chat";
 import { confirmAction } from "./render/dialogs";
 import { renderDetail } from "./render/detail";
 import { captureFocus, captureScroll, focusSoon, restoreFocus, restoreScroll, watchFocus } from "./render/focus";
@@ -61,6 +63,7 @@ const page = {
   board: byId("board-panel"),
   since: byId("since-panel"),
   detail: byId("detail-panel"),
+  chat: byId("chat-panel"),
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -92,6 +95,8 @@ const client = new AgentClient<unknown, ClientState>({
 client.addEventListener("open", () => {
   phase = "open";
   scheduleRender();
+  // On every connect, including a reconnect, so messages missed while the socket was down show too.
+  void chat.loadHistory();
 });
 
 client.addEventListener("close", () => {
@@ -106,20 +111,32 @@ client.addEventListener("message", (event) => {
   if (message !== null) handleServerMessage(message);
 });
 
-/** Broadcast messages besides state. The chat panel (task 12.5) takes over the chat messages. */
+/**
+ * Broadcast messages besides state all go to the chat panel: the chat messages, and the notices, which are about a
+ * chat turn (a rate limit) and show under the chat box.
+ */
 function handleServerMessage(message: ServerMessage): void {
-  if (message.type === "notice") showNotice(message.text);
+  chat.receive(message);
 }
 
 /** Runs a callable. Resolves with its result, or null when the call itself failed (timeout, connection lost). */
-async function call<K extends CallableName>(name: K, args: CallableArgs[K]): Promise<CallableResults[K] | null> {
+async function tryCall<K extends CallableName>(name: K, args: CallableArgs[K]): Promise<CallableResults[K] | null> {
   try {
     return await client.call<CallableResults[K]>(name, args === undefined ? [] : [args]);
   } catch {
-    showNotice(TEXT.callFailed);
     return null;
   }
 }
+
+/** tryCall, showing a notice at the top of the page when the call failed. */
+async function call<K extends CallableName>(name: K, args: CallableArgs[K]): Promise<CallableResults[K] | null> {
+  const result = await tryCall(name, args);
+  if (result === null) showNotice(TEXT.callFailed);
+  return result;
+}
+
+// The chat panel shows its own refusals and failures next to the chat box and the change card.
+const chat = new ChatPanel(page.chat, { call: tryCall, requestRender: scheduleRender });
 
 /** Runs a state-changing callable and shows its refusal, if any. Resolves true when it succeeded. */
 async function act<K extends CallableName>(name: K, args: CallableArgs[K]): Promise<boolean> {
@@ -286,6 +303,7 @@ function render(): void {
     panel.node.hidden = !visible;
     restoreScroll(panel.node, scroll);
   }
+  chat.update(view);
   restoreFocus(focus);
 }
 

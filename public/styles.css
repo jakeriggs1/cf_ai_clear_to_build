@@ -840,6 +840,448 @@ tbody th {
 }
 
 /* ---------------------------------------------------------------------------------------------------------------
+ * Chat: the message log, the change card and the chat box
+ * ------------------------------------------------------------------------------------------------------------- */
+
+/* The log scrolls inside its own box. The padding keeps the focus ring visible when it has keyboard focus. */
+.chat-log {
+  min-height: 5rem;
+  max-height: min(32rem, 60vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 -0.375rem;
+  padding: 0.25rem 0.375rem;
+  border-radius: 6px;
+}
+
+.chat-empty {
+  margin: 0.25rem 0;
+}
+
+.chat-list {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.msg {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: #fbfcfd;
+  font-size: 0.9375rem;
+}
+
+.msg-user {
+  margin-left: 1.5rem;
+  border-color: #c9dcf5;
+  background: var(--selected);
+}
+
+.msg-assistant {
+  margin-right: 1.5rem;
+}
+
+.msg-notice {
+  margin-right: 1.5rem;
+  border-left: 4px solid var(--atrisk-border);
+  background: #fffaf0;
+}
+
+.msg-who {
+  margin: 0 0 0.125rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* The planner's own text keeps its line breaks. */
+.msg-plain {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.msg-text p,
+.msg-text ul {
+  margin: 0 0 0.375rem;
+}
+
+.msg-text ul {
+  padding-left: 1.25rem;
+}
+
+.msg-text > :last-child {
+  margin-bottom: 0;
+}
+
+.msg-status {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.msg-flag {
+  margin: 0.375rem 0 0;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  background: #eef1f4;
+  color: #3b444e;
+  font-size: 0.8125rem;
+}
+
+.msg-flag-warn {
+  background: var(--short-bg);
+  color: var(--short-text);
+  font-weight: 600;
+}
+
+.chat-thinking {
+  margin: 0;
+}
+
+.chat-thinking:not(:empty) {
+  margin-top: 0.5rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+/* The change card */
+
+.card-slot {
+  margin-top: 0.75rem;
+}
+
+.card {
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--primary);
+  border-radius: 8px;
+  background: #f7faff;
+}
+
+.panel .card-heading {
+  margin: 0 0 0.375rem;
+  font-size: 0.9375rem;
+}
+
+.card-source {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+}
+
+.card-source summary {
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.card-source-text {
+  margin: 0.375rem 0 0;
+  padding: 0.5rem 0.625rem;
+  border-left: 3px solid var(--border);
+  background: var(--panel);
+  white-space: pre-wrap;
+}
+
+.card-lines {
+  margin: 0.5rem 0;
+  padding-left: 1.25rem;
+}
+
+.card-lines > li + li {
+  margin-top: 0.375rem;
+}
+
+.card-line {
+  margin: 0;
+}
+
+.card-checks {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.25rem 0 0.5rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.check-tag {
+  display: inline-block;
+  padding: 0 0.375rem;
+  border-radius: 4px;
+  background: var(--short-bg);
+  color: var(--short-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.card-hint {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.card-note {
+  margin: 0.5rem 0 0;
+  color: var(--danger);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.card-form fieldset {
+  min-width: 0;
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+}
+
+.card-form legend {
+  padding: 0 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* The gap leaves room for the focus ring (3 px, offset 2 px) under the label. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.field label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.optional {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.card-form input,
+.card-form select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.3125rem 0.5rem;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9375rem;
+}
+
+.card-form [aria-invalid="true"],
+.chat-input[aria-invalid="true"] {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
+}
+
+.card-form .split-fields {
+  margin: 0.75rem 0 0;
+  background: #fbfcfd;
+}
+
+.split-list {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.split-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  align-items: end;
+  gap: 0.5rem 0.75rem;
+}
+
+.split-remove {
+  justify-self: start;
+}
+
+.form-errors {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--short-border);
+  border-radius: 6px;
+  background: var(--short-bg);
+  color: var(--short-text);
+  font-size: 0.875rem;
+}
+
+.form-errors p {
+  margin: 0 0 0.25rem;
+  font-weight: 600;
+}
+
+.form-errors ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+/* The chat box */
+
+.composer {
+  margin-top: 0.75rem;
+}
+
+.chat-ai {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
+}
+
+.chat-ai-text {
+  margin: 0;
+}
+
+.chat-ai-text:not(:empty) {
+  margin-bottom: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--atrisk-border);
+  border-radius: 6px;
+  background: var(--atrisk-bg);
+  color: var(--atrisk-text);
+  font-size: 0.875rem;
+}
+
+.chat-ai .btn {
+  margin-bottom: 0.5rem;
+}
+
+.composer-label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.chat-input {
+  display: block;
+  width: 100%;
+  min-height: 6.5rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.composer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.375rem;
+}
+
+.chat-counter {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-counter.is-over {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.chat-limit {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.chat-limit:not(:empty) {
+  margin-top: 0.25rem;
+}
+
+.chat-hint {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.chat-note {
+  margin: 0;
+}
+
+.chat-note:not(:empty) {
+  margin-top: 0.5rem;
+  padding: 0.375rem 0.625rem;
+  border-left: 4px solid var(--primary);
+  border-radius: 0 6px 6px 0;
+  background: #f1f5fb;
+  font-size: 0.875rem;
+}
+
+.suggestions {
+  display: grid;
+  justify-items: start;
+  gap: 0.625rem;
+  margin-top: 0.875rem;
+}
+
+.chips-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  padding: 0.3125rem 0.625rem;
+  border: 1px solid var(--control-border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chip:hover {
+  background: #f1f3f6;
+}
+
+/* ---------------------------------------------------------------------------------------------------------------
  * Confirmation dialog
  * ------------------------------------------------------------------------------------------------------------- */
 

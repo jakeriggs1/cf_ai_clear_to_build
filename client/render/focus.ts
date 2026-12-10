@@ -50,8 +50,9 @@ export function captureFocus(): FocusSnapshot | null {
   if (!(active instanceof HTMLElement)) return null;
   const key = active.getAttribute("data-key");
   if (key === null) return null;
+  // Number and date inputs have no selection (selectionStart is null), and setSelectionRange throws on them.
   const selection =
-    active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement
+    (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) && active.selectionStart !== null
       ? { start: active.selectionStart, end: active.selectionEnd }
       : null;
   return { key, selection };
