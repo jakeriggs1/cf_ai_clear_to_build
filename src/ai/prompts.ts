@@ -11,7 +11,7 @@
 //   digits and for dates written as "Dec 17", forms the checker reads. A weekday the model works out for itself can
 //   be wrong, so the prompts ask for none.
 //
-// Templates use {name} placeholders, filled by fill(). PROMPTS.md Part 3 quotes the constants below as they are.
+// Templates use {name} placeholders, filled by fill().
 
 import { estimateInputTokens } from "../budget/ledger";
 import type { IsoDate, Plan } from "../engine/types";

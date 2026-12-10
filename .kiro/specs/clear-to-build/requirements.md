@@ -9,15 +9,15 @@ A weekly review runs as a durable Workflow that waits for a person's approval an
 Each visitor has a private plan kept in their own Durable Object.
 
 The source of truth for product behavior is `IDEA.md`: the planning rules, the sample dataset, the two-minute demo and
-the expected results table. The source of truth for the engineering bar and the delivery steps is the Part 2 brief in
-`PROMPTS.md`. The stretch list in `IDEA.md` is out of scope for this spec.
+the expected results table. The engineering bar and the delivery steps come from the build brief. The stretch list in
+`IDEA.md` is out of scope for this spec.
 
 This document covers four areas:
 
 - the product (Requirements 1 to 16);
 - public-demo safety (Requirements 17 to 20);
 - quality and platform use (Requirements 21 to 23);
-- delivery: the live URL, the repo, the README, `PROMPTS.md` and the hand-back note (Requirements 24 to 29).
+- delivery: the live URL, the repo, the README, the runtime prompts and the hand-back note (Requirements 24 to 29).
 
 Dates written D+n mean n days after the day the sample is loaded (D0); D-n means n days before it.
 
@@ -49,9 +49,8 @@ System components:
 - **Smoke_Script**: a script that runs the two-minute demo against a given URL and checks the results.
 - **Repository**: the public GitHub repository `cf_ai_clear_to_build` on the `jakeriggs1` account.
 - **README**: `README.md` in the Repository.
-- **Prompt_Log**: `PROMPTS.md` in the Repository.
-- **Handback_Note**: the file `C:\Users\riggsy\Resume\Job Search\Cloudflare AI App\03 - Build result.md`.
-- **Delivery_Process**: Kiro's work in the Part 2 chat that builds, tests, deploys and publishes the App.
+- **Handback_Note**: a short result file for Jake, kept outside the Repository.
+- **Delivery_Process**: Kiro's work that builds, tests, deploys and publishes the App.
 
 People:
 
@@ -679,8 +678,8 @@ how the App was built.
 #### Acceptance Criteria
 
 1. THE Repository SHALL be public, named `cf_ai_clear_to_build`, on the `jakeriggs1` GitHub account.
-2. THE Repository SHALL contain the code, the tests, `README.md`, `PROMPTS.md`, `IDEA.md`, `research/IDEATION.md`,
-   the `.kiro/specs/` folder and an MIT `LICENSE`, and no other files from `.kiro/`.
+2. THE Repository SHALL contain the code, the tests, `README.md`, `IDEA.md`, `research/IDEATION.md`,
+   the spec documents in `.kiro/specs/` and an MIT `LICENSE`, and no other files from `.kiro/`.
 3. THE Repository's commits SHALL use the author name `Jake Riggs` and the email
    `367138490+jakeriggs1@users.noreply.github.com`.
 4. THE Repository's history SHALL contain at least one commit per completed implementation task, each with a message
@@ -693,6 +692,7 @@ how the App was built.
    go.
 8. THE Delivery_Process SHALL never put an access token in chat, in a file or in the remote URL.
 9. WHEN the Repository's page is opened in a logged-out browser, THE Repository SHALL show the README rendered.
+10. THE Repository SHALL contain no prompt history and no chat history, in any commit.
 
 ### Requirement 26: README
 
@@ -713,22 +713,19 @@ design and its limits in a few minutes.
 7. THE README SHALL state the cost and limits on the Free plan, including the measured Neurons per typical turn and
    every rate limit and budget.
 8. THE README SHALL state what the App stores, where, and for how long.
-9. THE README SHALL end with the closing note from `IDEA.md` and a pointer to `PROMPTS.md`.
+9. THE README SHALL end with the closing note from `IDEA.md`.
 10. THE README SHALL use plain words, no hype words and no emoji.
 
-### Requirement 27: Prompt history
+### Requirement 27: Runtime prompts
 
-**User Story:** As a Cloudflare reviewer, I want the full prompt history, as the assignment requires, so that I can see
-how AI was used to build the App.
+**User Story:** As a Cloudflare reviewer, I want to find every prompt the App sends to the model, so that I can judge
+how the model is used.
 
 #### Acceptance Criteria
 
-1. THE Prompt_Log SHALL contain Parts 0, 1 and 2 verbatim, including the Part 2 brief.
-2. THE Prompt_Log SHALL contain every message Jake types in the Part 2 chat, verbatim and in order, each with a
-   one-line note of what it produced.
-3. THE Prompt_Log SHALL contain a Part 3 with every system prompt and prompt template the deployed App sends to Llama
-   3.3, copied from the code, each with the path of the file it lives in.
-4. WHEN a prompt in the code changes, THE Delivery_Process SHALL update Part 3 to match before the final commit.
+1. THE App SHALL keep every system prompt and prompt template it sends to Llama 3.3, and the `max_tokens` of each call
+   kind, in `src/ai/prompts.ts`.
+2. THE README SHALL link to `src/ai/prompts.ts` as the place the prompts live.
 
 ### Requirement 28: Two-minute demo end to end
 
@@ -745,7 +742,7 @@ App before I lose interest.
 
 ### Requirement 29: Hand-back note
 
-**User Story:** As Jake, I want a short result file, so that I can take the links back to my job-search chat.
+**User Story:** As Jake, I want a short result file, so that I have the links and the results in one place.
 
 #### Acceptance Criteria
 

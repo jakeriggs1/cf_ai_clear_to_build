@@ -1,6 +1,6 @@
 # Ideation: research, candidates and scores
 
-Part 1 of the build (see `PROMPTS.md`). Research done on 2026-12-09. The chosen idea is written up in `IDEA.md`.
+Part 1 of the build. Research done on 2026-12-09. The chosen idea is written up in `IDEA.md`.
 
 ## 1. The job, in plain words
 
@@ -441,7 +441,7 @@ Leave full allocation policies, transfers between partners, ETA chasing and a re
 
 ## 8. Decision
 
-Jake chose the recommendation on 2026-12-09 (`PROMPTS.md`, Part 1, messages 2 and 3). The app is idea 1 as Clear to
+Jake chose the recommendation on 2026-12-09. The app is idea 1 as Clear to
 Build (`cf_ai_clear_to_build`), with two additions: supplier delivery records and likely dates from idea 11, and two
 calculated fix options from idea 2 (a transfer from the other partner, and first in line at the same partner).
 

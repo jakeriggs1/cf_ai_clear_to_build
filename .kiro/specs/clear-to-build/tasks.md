@@ -33,7 +33,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       - `node_modules/`, `.wrangler/` and `public/app.js`;
       - `.dev.vars` and `.env*`;
       - everything in `.kiro/` except `.kiro/specs/`.
-    - Commit `IDEA.md`, `PROMPTS.md`, `research/IDEATION.md` and `.kiro/specs/clear-to-build/`.
+    - Commit `IDEA.md`, `research/IDEATION.md` and `.kiro/specs/clear-to-build/`.
     - _Requirements: 19.7, 25.2, 25.3_
   - [x] 1.2 Create the project skeleton and tooling
     - Write `package.json`:
@@ -552,24 +552,25 @@ These rules hold after every task (Requirements 23.9 and 25.4):
          simplifications, the limits and the next steps.
       7. The cost and limits, with the measured Neurons and every rate limit and budget.
       8. What is stored and for how long.
-      9. The closing note and a pointer to `PROMPTS.md`.
+      9. The closing note.
+    - Link to `src/ai/prompts.ts` as the place the runtime prompts live.
     - Plain words, no hype words and no emoji.
-    - _Requirements: 26.1, 26.2, 26.3, 26.4, 26.5, 26.6, 26.7, 26.8, 26.9, 26.10_
-  - [ ] 16.2 Finish the prompt history and add the license
-    - Add Part 3 to `PROMPTS.md`: every system prompt and template from `src/ai/prompts.ts`, copied verbatim with
-      the file path.
-    - Check that every message Jake typed in this chat is logged verbatim.
+    - _Requirements: 26.1, 26.2, 26.3, 26.4, 26.5, 26.6, 26.7, 26.8, 26.9, 26.10, 27.2_
+  - [x] 16.2 Add the license and check the runtime prompts
     - Add an MIT `LICENSE` with Jake Riggs as the holder.
-    - _Requirements: 25.2, 27.1, 27.2, 27.3, 27.4_
+    - Check that every system prompt and template the App sends is in `src/ai/prompts.ts`.
+    - _Requirements: 25.2, 27.1_
   - [ ] 16.3 Publish the repository
     - Jake creates the empty public repository `cf_ai_clear_to_build` on github.com, with no README, license or
       `.gitignore`.
     - Scan the tree for secrets and for employer names.
-    - Confirm that only `.kiro/specs/` is tracked from `.kiro/`.
-    - With Jake's go, add `origin` and push `main`. The sign-in goes through Git Credential Manager, or Jake pastes a
-      fine-grained token into the prompt himself. A token never goes into chat, a file or the remote URL.
+    - Confirm that only the spec documents are tracked from `.kiro/`.
+    - Build the branch `publish` from `main` with `PROMPTS.md` and `.kiro/specs/clear-to-build/tasks.meta.json` left
+      out of every commit, so no prompt history or chat history is published. `main` stays as it is.
+    - With Jake's go, add `origin` and push `publish` as `main`. The sign-in goes through Git Credential Manager, or
+      Jake pastes a fine-grained token into the prompt himself. A token never goes into chat, a file or the remote URL.
     - Open the repository in a logged-out browser and confirm the README renders.
-    - _Requirements: 19.6, 25.1, 25.2, 25.5, 25.7, 25.8, 25.9_
+    - _Requirements: 19.6, 25.1, 25.2, 25.5, 25.7, 25.8, 25.9, 25.10_
   - [ ] 16.4 Write the hand-back note
     - Write `C:\Users\riggsy\Resume\Job Search\Cloudflare AI App\03 - Build result.md` with:
       - the live URL and the repo URL;

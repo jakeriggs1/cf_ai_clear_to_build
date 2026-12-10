@@ -89,24 +89,25 @@ output tokens:
 
 The README reports the measured numbers from the live smoke run (Requirement 26.7).
 
-**Measured on the live App (2026-12-10, task 15.2).** From `getUsage()` in the live smoke run, which passed with
-real Llama 3.3 responses at every model step:
+**Measured on the live App (2026-12-10, task 15.2).** From `getUsage()` in the last live smoke run, after the final
+prompt changes, which passed 93 checks with no warnings and real Llama 3.3 responses at every model step:
 
 | Call | Input tokens | Output tokens | Neurons |
 | --- | --- | --- | --- |
-| Route and extract the sample email | 1,573 | 66 to 78 | 56 |
-| Explain the applied change | 793 | 78 to 88 | 38 to 40 |
-| Explain the fix options | 414 | 85 to 112 | 29 to 34 |
-| Explain the applied fix | 719 | 77 to 83 | 35 to 37 |
+| Route and extract the sample email | 1,573 | 66 | 56 |
+| Explain the applied change | 828 | 75 | 38 |
+| Explain the fix options | 472 | 142 | 42 |
+| Explain the applied fix | 740 | 130 | 47 |
 | Draft the weekly review | 809 | 112 | 45 |
-| **Demo steps 1 to 6** | | | **about 205** |
-| One question (route call plus streamed answer) | about 3,800 | about 75 | 115 to 118 |
+| **Demo steps 1 to 6** | 4,422 | 525 | **228** |
+| One question (route call plus streamed answer) | 3,892 | 85 | 122 |
 | A message routed as "other" (route call only) | 1,552 | 7 | 43 |
-| **The smoke run (the demo, one question and the injection message)** | 9,653 | 508 | **366** |
+| **The smoke run (the demo, one question and the injection message)** | 9,866 | 617 | **393** |
 
 Outputs came in shorter than estimated, so the demo costs less than the 340 to 400 Neurons estimated above. The
-average model turn is about 52 Neurons. 8,000 Neurons a day covers about 21 smoke-length sessions, or about 39 runs
-of the core demo.
+average model turn is about 56 Neurons. Earlier live runs, before the answer and explanation prompts were tightened,
+used 366 to 370 Neurons for the same run. 8,000 Neurons a day covers about 20 smoke-length sessions, or about 35 runs
+of demo steps 1 to 6.
 
 CPU time, from `wrangler tail` over four live smoke runs (about 200 invocations), differs from the estimates in the
 table above:
@@ -867,7 +868,7 @@ connect and from broadcast deltas.
 
 Every call sends the system rules in the system message and the visitor's text in the user message, between
 `<<<` and `>>>` markers and labeled as data (Requirement 20.1). The prompt texts below are the starting versions.
-PROMPTS.md Part 3 is copied from the code.
+The deployed versions are the constants in `src/ai/prompts.ts` (Requirement 27).
 
 **ROUTE_SYSTEM** (JSON mode, `max_tokens` 600, temperature 0):
 
@@ -1360,8 +1361,10 @@ What isn't property-tested, and why:
 4. **Live smoke.** `node scripts/smoke.ts --url https://cf-ai-clear-to-build.<subdomain>.workers.dev`. Fix and redeploy
    until it passes. Check CPU time in Workers Logs (observability) against the 10 ms limit.
 5. **Screenshot.** `node scripts/screenshot.ts --url <live>` writes `docs/screenshot.png` for the README.
-6. **Publish.** Jake creates the empty public repo `cf_ai_clear_to_build`. Then add `origin` and push with MinGit.
-   Git Credential Manager handles the sign-in, or Jake pastes a fine-grained token into the prompt himself.
+6. **Publish.** Jake creates the empty public repo `cf_ai_clear_to_build`. The published history is the branch
+   `publish`, built from `main` with `PROMPTS.md` and `.kiro/specs/clear-to-build/tasks.meta.json` left out of every
+   commit (Requirement 25.10). Add `origin` and push `publish` as `main` with MinGit. Git Credential Manager handles
+   the sign-in, or Jake pastes a fine-grained token into the prompt himself.
 
 ## Requirements Traceability
 
@@ -1389,7 +1392,7 @@ What isn't property-tested, and why:
 | 21 Interface quality | Board_UI |
 | 22 Platform use | Wrangler configuration, Free plan table, Property 27, timing test |
 | 23 Tests | Testing Strategy |
-| 24 to 29 Delivery | Deployment Plan; tasks for the README, PROMPTS.md, the repo and the hand-back note |
+| 24 to 29 Delivery | Deployment Plan; `src/ai/prompts.ts`; tasks for the README, the license, the repo and the hand-back note |
 
 ## Sources
 

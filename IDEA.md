@@ -1,7 +1,7 @@
 # IDEA: Clear to Build
 
-Chosen by Jake on 2026-12-09 (see `PROMPTS.md`, Part 1, message 3). The research behind it is in
-`research/IDEATION.md`. This file is the decision; the spec chat builds from it.
+Chosen by Jake on 2026-12-09. The research behind it is in `research/IDEATION.md`. This file is the decision; the
+spec in `.kiro/specs/clear-to-build/` builds from it.
 
 ## Name
 
