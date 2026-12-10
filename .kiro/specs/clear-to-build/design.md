@@ -1155,8 +1155,9 @@ priority keep their order ahead of it.
 
 ### Property 21: An option's effects equal a recalculation
 
-*For any* plan, Short build and offered option, the option's reported effects equal
-`diff(calculate(plan), calculate(applyOption(plan, option)))`, restricted to the builds whose days late changed.
+*For any* plan, Short build and offered option, the option's reported effects equal a fresh recalculation: for every
+build whose promised days late differs between `calculate(plan)` and `calculate(applyOption(plan, option.action))`,
+there is exactly one effect with the before and after promised days late and statuses, and there are no other effects.
 
 **Validates: Requirements 11.6**
 
