@@ -215,9 +215,11 @@ export interface BuildView {
   daysLate: number | null;
   /** Site date plus days late. Null when a part has no supply. */
   projectedSiteDate: IsoDate | null;
-  /** The part with the latest covered date. No supply counts as latest, and ties go to the lowest part id. */
+  /** The part with the latest covered date. No supply counts as latest, and ties go to the lowest part id. Empty when
+   * the build needs no parts (zero racks, or a rack type with no BOM lines). */
   gatingPart: string;
-  /** Coverage of each part in the build's BOM, keyed by part id. */
+  /** Coverage of each part the build needs (racks times quantity per rack above zero), keyed by part id, in part id
+   * order. A part listed on more than one BOM line is required once, with the quantities added up. */
   parts: Record<string, PartCoverage>;
 }
 
