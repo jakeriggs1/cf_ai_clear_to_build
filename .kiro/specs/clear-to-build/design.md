@@ -523,7 +523,9 @@ interface PartCoverage {
 
 **Headline.** Each build has one headline view: likely for At risk, promised otherwise. The board's main columns, the
 diff and the "What changed" panel use the headline. The board shows the other view as well when the two views
-differ (Requirement 5.2).
+differ (Requirement 5.2). `diff` always counts a change in headline status or days late, but counts a gating part
+change only when the build is At risk or Short in at least one of the two results, because a Clear build's gating
+part is only its latest-covered part and holds nothing up.
 
 **How `fixOptions` works**, for a Short build X with promised-view gating part P at partner S:
 
@@ -1168,7 +1170,8 @@ then no shipment first, then option id.
 ### Property 23: The diff lists exactly the builds that changed
 
 *For any* result r, `diff(r, r)` is empty. *For any* two results a and b, `diff(a, b)` lists exactly the builds whose
-headline status, days late or gating part differ, with a's values as "before" and b's as "after".
+headline status or days late differ, or whose gating part differs while the build is At risk or Short in a or b, with
+a's values as "before" and b's as "after".
 
 **Validates: Requirements 12.5, 13.6**
 

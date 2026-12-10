@@ -110,18 +110,14 @@ describe("diff", () => {
   //   OPT-SR8: VNL-2071, VNL-2072 and VNL-2073 need 64 + 32 + 16 = 112. Venlo has 40, so VNL-2073 waits for PO-4471
   //   on D+6, on both dates.
   // So CBL-DAC (D+12) gated on D-7 and OPT-SR8 (D+6) gates today. Either way it starts D+16 on time and stays Clear.
-  // The diff counts a gating part change on its own, so VNL-2073 is listed with only its gating part changed.
+  // A Clear build's gating part holds nothing up, so a gating part change on a build that is Clear on both sides
+  // doesn't count, and VNL-2073 is not listed.
   // No other build's status, days late or gating part moved.
-  it("lists RNO-1044 and VNL-2073 between the D-7 baseline and the loaded sample", () => {
+  it("lists only RNO-1044 between the D-7 baseline and the loaded sample", () => {
     expect(Object.values(baseline.builds).every((b) => b.status === "Clear")).toBe(true);
+    expect(headline(baseline.builds["VNL-2073"])).toMatchObject({ status: "Clear", gatingPart: "CBL-DAC" });
+    expect(headline(current.builds["VNL-2073"])).toMatchObject({ status: "Clear", gatingPart: "OPT-SR8" });
 
-    const vnl2073 = {
-      status: "Clear",
-      view: "promised",
-      daysLate: 0,
-      earliestStart: d(16),
-      projectedSiteDate: d(26),
-    } as const;
     expect(diff(baseline, current)).toEqual([
       {
         buildId: "RNO-1044",
@@ -143,22 +139,15 @@ describe("diff", () => {
         },
         changed: ["status", "daysLate", "gatingPart"],
       },
-      {
-        buildId: "VNL-2073",
-        before: { ...vnl2073, gatingPart: "CBL-DAC" },
-        after: { ...vnl2073, gatingPart: "OPT-SR8" },
-        changed: ["gatingPart"],
-      },
     ]);
   });
 
   it("swaps before and after when the results are swapped", () => {
     const entries = diff(current, baseline);
-    expect(entries.map((e) => e.buildId)).toEqual(["RNO-1044", "VNL-2073"]);
+    expect(entries.map((e) => e.buildId)).toEqual(["RNO-1044"]);
     expect(entries[0].before).toMatchObject({ status: "AtRisk", daysLate: 5, gatingPart: "PDU-3P" });
     expect(entries[0].after).toMatchObject({ status: "Clear", daysLate: 0, gatingPart: "SRV-C4" });
-    expect(entries[1].before).toMatchObject({ gatingPart: "OPT-SR8" });
-    expect(entries[1].after).toMatchObject({ gatingPart: "CBL-DAC" });
+    expect(entries[0].changed).toEqual(["status", "daysLate", "gatingPart"]);
   });
 
   it("is empty for identical results", () => {
@@ -188,12 +177,50 @@ describe("diff", () => {
     ]);
   });
 
+  // RNO-1044 needs, among its parts, 96 SRV-C4 and 6 PDU-3P (3 CMP-G4 racks). RNO-1041 claims Reno's 128 SRV-C4 on
+  // hand, so RNO-1044's SRV-C4 come on PO-4460 on D+24. Its PDU-3P come on PO-4480 (see the diff case above). Its
+  // other parts are covered by D+20 (FRM-48U on PO-4479), and no other Reno build waits for either lot.
+  // - With PO-4480 moved to D+34, the PDUs land D+34: it starts D+36, 3 days late, Short, with PDU-3P gating.
+  // - With PO-4460 moved to D+34 instead, the servers land D+34 and the PDUs D+27: it starts D+36, 3 days late,
+  //   Short, with SRV-C4 gating.
+  // Both headlines are the promised view, with the same earliest start and projected site date D+47. Only the gating
+  // part differs, and the build is Short, so it counts.
+  it("lists a Short build whose gating part alone changed", () => {
+    const before = calculate(withLot(sample.plan, "PO-4480", { date: d(34) }), D0);
+    const after = calculate(withLot(sample.plan, "PO-4460", { date: d(34) }), D0);
+    const short = {
+      status: "Short",
+      view: "promised",
+      daysLate: 3,
+      earliestStart: d(36),
+      projectedSiteDate: d(47),
+    } as const;
+
+    expect(diff(before, after)).toEqual([
+      {
+        buildId: "RNO-1044",
+        before: { ...short, gatingPart: "PDU-3P" },
+        after: { ...short, gatingPart: "SRV-C4" },
+        changed: ["gatingPart"],
+      },
+    ]);
+    expect(diff(after, before)).toEqual([
+      {
+        buildId: "RNO-1044",
+        before: { ...short, gatingPart: "SRV-C4" },
+        after: { ...short, gatingPart: "PDU-3P" },
+        changed: ["gatingPart"],
+      },
+    ]);
+  });
+
   // RNO-1042 makes 2 STO-G2 racks at Reno, planned start D+15, need date D+13. Reno has no SRV-S2 on hand, so its 32
   // come on PO-4462 on D+10, the latest of its parts: SRV-S2 gates, and it starts D+15 on time. Every other part is
   // covered from stock on D0.
   // With 32 SRV-S2 on hand at Reno, every part is covered on D0, and the lowest part id on STO-G2, CBL-DAC, gates.
-  // It is still Clear and 0 days late. No other Reno build uses SRV-S2.
-  it("lists a build whose gating part alone changed", () => {
+  // It is still Clear and 0 days late. No other Reno build uses SRV-S2. The build is Clear on both sides, so the new
+  // gating part doesn't count and nothing is listed.
+  it("does not list a build that is Clear on both sides when only its gating part changed", () => {
     const plan: Plan = {
       ...sample.plan,
       stock: sample.plan.stock.map((s) =>
@@ -202,28 +229,11 @@ describe("diff", () => {
     };
     const after = calculate(plan, D0);
 
-    expect(diff(current, after)).toEqual([
-      {
-        buildId: "RNO-1042",
-        before: {
-          status: "Clear",
-          view: "promised",
-          daysLate: 0,
-          gatingPart: "SRV-S2",
-          earliestStart: d(15),
-          projectedSiteDate: d(26),
-        },
-        after: {
-          status: "Clear",
-          view: "promised",
-          daysLate: 0,
-          gatingPart: "CBL-DAC",
-          earliestStart: d(15),
-          projectedSiteDate: d(26),
-        },
-        changed: ["gatingPart"],
-      },
-    ]);
+    const clear = { status: "Clear", view: "promised", daysLate: 0, earliestStart: d(15), projectedSiteDate: d(26) };
+    expect(headline(current.builds["RNO-1042"])).toEqual({ ...clear, gatingPart: "SRV-S2" });
+    expect(headline(after.builds["RNO-1042"])).toEqual({ ...clear, gatingPart: "CBL-DAC" });
+    expect(diff(current, after)).toEqual([]);
+    expect(diff(after, current)).toEqual([]);
   });
 
   it("does not change either result", () => {

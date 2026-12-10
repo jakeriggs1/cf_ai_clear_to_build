@@ -420,14 +420,16 @@ the state is visible instead of hidden.
 1. THE Board_UI SHALL show a memory panel next to the chat with the last approved review (its date and summary), each
    supplier's record (last 8 days late at receipt, median, on-time count, and whether likely dates apply), the decision
    log, and the change log with each change's source text.
-2. THE Board_UI SHALL show a "What changed since last review" panel that lists each build whose status, days late or
-   gating part differs from the baseline, with the values before and after.
+2. THE Board_UI SHALL show a "What changed since last review" panel that lists each build whose status or days late
+   differs from the baseline, or whose gating part differs while the build is At risk or Short, with the values before
+   and after.
 3. THE Board_UI SHALL list, in the "What changed since last review" panel, the changes and decisions recorded since the
    last approved review, including each lot date change on a changed build's gating part.
 4. WHEN the sample has just been loaded, THE Board_UI SHALL show in that panel that RNO-1044 moved from Clear to At
    risk, and that PO-4480 moved from D+20 to D+27 on D-3, its third date.
-5. THE Planning_Engine SHALL compute what changed by comparing two calculated results build by build for status, days
-   late and gating part.
+5. THE Planning_Engine SHALL compute what changed by comparing two calculated results build by build, listing each
+   build whose status or days late differs, or whose gating part differs while the build is At risk or Short in
+   either result.
 
 ### Requirement 13: The weekly review Workflow
 
