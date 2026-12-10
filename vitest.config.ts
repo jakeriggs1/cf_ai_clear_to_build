@@ -26,6 +26,9 @@ export default defineConfig({
             remoteBindings: false,
             miniflare: {
               bindings: { AI_STUB: "1" },
+              // Test-only. `exports.default.fetch` skips the static asset router, so the Worker tests fetch static
+              // files through this binding, which reaches the same asset worker and applies public/_headers.
+              assets: { directory: "./public", binding: "TEST_ASSETS" },
             },
           }),
         ],
