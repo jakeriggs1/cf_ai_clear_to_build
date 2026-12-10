@@ -301,7 +301,8 @@ export interface OptionView {
   typeLabel: string;
   /** "Ship 56 OPT-SR8 from Reno, arriving Thu Dec 17" or "Put VNL-2072 first in line for OPT-SR8 in Venlo". */
   title: string;
-  /** The option and its effects in plain sentences, for the options panel. */
+  /** The option's effects in plain sentences, shown under the title in the options panel: "VNL-2072 goes from 6 days
+   * late to on time, VNL-2071 from 9 to 1. No Reno build gets later." */
   summary: string;
   /** The question the confirmation dialog asks before Apply, stating the option's effect (Requirement 11.12): "Ship
    * 56 OPT-SR8 from Reno to Venlo, arriving Thu Dec 17? VNL-2072 goes from 6 days late to on time, VNL-2071 from 9

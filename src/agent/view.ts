@@ -545,13 +545,16 @@ function optionView(option: FixOption, rank: number, plan: Plan): OptionView {
   const selected = option.effects.filter((e) => e.buildId === option.buildId);
   const others = option.effects.filter((e) => e.buildId !== option.buildId);
   const ordered = [...selected, ...others];
+  // The panel shows the title above the summary, so the summary leaves out the title the sentence starts with.
+  const title = optionTitle(option, plan);
+  const sentence = optionSentence(option, plan);
   return {
     optionId: option.id,
     rank,
     type: option.type,
     typeLabel: OPTION_TYPE_LABELS[option.type],
-    title: optionTitle(option, plan),
-    summary: optionSentence(option, plan),
+    title,
+    summary: sentence.startsWith(`${title}: `) ? sentence.slice(title.length + 2) : sentence,
     confirmText: optionConfirmText(option, ordered, plan),
     shipment: option.shipment,
     selectedOnTime: option.selectedOnTime,

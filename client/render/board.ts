@@ -134,6 +134,6 @@ function siteDateCell(row: BoardRow): Child {
   const moved = row.projectedSiteDate !== row.siteDate;
   return [
     el("span", { class: moved ? "late" : null }, row.projectedSiteDateLabel),
-    moved ? el("span", { class: "sub" }, `Planned ${row.siteDateLabel}`) : null,
+    moved ? el("span", { class: "sub" }, "Planned ", el("span", { class: "date" }, row.siteDateLabel)) : null,
   ];
 }

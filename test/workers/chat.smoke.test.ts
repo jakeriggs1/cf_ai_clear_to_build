@@ -197,7 +197,8 @@ describe("Chat pipeline smoke", () => {
     expect(explanations(chat)).toHaveLength(2);
     expect(chat.at(-1)).toMatchObject({ role: "assistant", kind: "explanation" });
     expect(chat.at(-1)?.text).toMatch(/^Here is what the calculation shows\./);
-    expect(chat.at(-1)?.text).toContain("VNL-2072 is Clear.");
+    expect(chat.at(-1)?.text).toContain("- Option 1 ships 56 OPT-SR8 from Basalt Integration (Reno)");
+    expect(chat.at(-1)?.text).toContain("- Option 2 puts VNL-2072 first in line for OPT-SR8");
     expect(chat.at(-1)?.meta).toBeUndefined();
 
     // Selecting it again, or after clearing the selection, spends no second call on the same option set.

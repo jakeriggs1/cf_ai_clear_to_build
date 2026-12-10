@@ -602,11 +602,18 @@ tbody th {
 }
 
 .board-table th[scope="row"] {
-  min-width: 9rem;
+  min-width: 7.5rem;
 }
 
-.board-table th[scope="row"] .sub {
+/* The second lines (label, partner name, rack type name, planned site date) and the view labels may wrap, so the
+ * board fits a 1280 px window with every column in view. A date itself never breaks. */
+.board-table .sub,
+.board-table .view-label {
   white-space: normal;
+}
+
+.board-table .date {
+  white-space: nowrap;
 }
 
 .board-row {
@@ -806,6 +813,9 @@ tbody th {
   font-size: 0.9375rem;
 }
 
+/* The column headings and each part's description and supplier may wrap, so the table fits a 1280 px window. */
+.parts-table thead th,
+.parts-table .sub,
 .parts-table .history,
 .parts-table .tag-late {
   white-space: normal;

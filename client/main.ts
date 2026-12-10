@@ -20,6 +20,7 @@
 import { AgentClient } from "agents/client";
 import type {
   Ack,
+  BusyKind,
   CallableArgs,
   CallableName,
   CallableResults,
@@ -84,6 +85,12 @@ const page = {
 
 let state: ClientState | null = null;
 let phase: ConnectionPhase = "connecting";
+/**
+ * The action this tab is waiting on, from the click until the call answers. The agent's own busy state is set and
+ * cleared within one piece of work, so its two state updates usually arrive together and its busy text would never
+ * show; this keeps "Loading the sample plan…" and the like on screen while the call is out.
+ */
+let pendingBusy: BusyKind | null = null;
 
 // ---------------------------------------------------------------------------------------------------------------
 // The connection
@@ -151,9 +158,24 @@ async function call<K extends CallableName>(name: K, args: CallableArgs[K]): Pro
 const chat = new ChatPanel(page.chat, { call: tryCall, requestRender: scheduleRender });
 const review = new ReviewPanel(page.review, { call: tryCall, requestRender: scheduleRender });
 
-/** Runs a state-changing callable and shows its refusal, if any. Resolves true when it succeeded. */
-async function act<K extends CallableName>(name: K, args: CallableArgs[K]): Promise<boolean> {
-  const ack = (await call(name, args)) as Ack | null;
+/**
+ * Runs a state-changing callable and shows its refusal, if any. Resolves true when it succeeded. With `busy`, the
+ * status line shows that kind's text until the call answers.
+ */
+async function act<K extends CallableName>(name: K, args: CallableArgs[K], busy: BusyKind | null = null): Promise<boolean> {
+  if (busy !== null) {
+    pendingBusy = busy;
+    scheduleRender();
+  }
+  let ack: Ack | null;
+  try {
+    ack = (await call(name, args)) as Ack | null;
+  } finally {
+    if (busy !== null) {
+      pendingBusy = null;
+      scheduleRender();
+    }
+  }
   if (ack === null) return false;
   const notice = ackNotice(ack);
   if (notice === null) {
@@ -182,7 +204,7 @@ const actions: Actions = {
     ) {
       return;
     }
-    if (await act("loadSample", { replace: hasPlan })) focusSoon("board:heading");
+    if (await act("loadSample", { replace: hasPlan }, "loading")) focusSoon("board:heading");
   },
 
   async reset() {
@@ -197,7 +219,7 @@ const actions: Actions = {
 
   async runReview() {
     // The steps tick by in the review panel, so it is brought into view (Requirement 13.3).
-    if (await act("runReview", undefined)) focusSoon("review:heading", { reveal: true });
+    if (await act("runReview", undefined, "reviewing")) focusSoon("review:heading", { reveal: true });
   },
 
   async setSchedule(on) {
@@ -217,7 +239,7 @@ const actions: Actions = {
       text: option.confirmText,
       confirmLabel: "Confirm",
     });
-    if (confirmed && (await act("applyOption", { buildId, optionId: option.optionId }))) {
+    if (confirmed && (await act("applyOption", { buildId, optionId: option.optionId }, "applying"))) {
       focusSoon("detail:heading");
     }
   },
@@ -315,7 +337,9 @@ function render(): void {
     return;
   }
 
-  page.busy.textContent = busyText(state.busy);
+  // The controls follow the agent's busy state only: disabling the clicked button while its call is out would take
+  // focus off it. The agent refuses a second action meanwhile, and act() shows that refusal.
+  page.busy.textContent = busyText(state.busy ?? pendingBusy);
   const view: View = { state, phase, controls: controlsFor(state, phase), actions };
   const focus = captureFocus();
   for (const panel of panels) {

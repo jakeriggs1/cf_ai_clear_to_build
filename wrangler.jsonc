@@ -7,7 +7,9 @@
   "upload_source_maps": true,
   // Static files are served without running the Worker. Only /agents/* runs it.
   "assets": { "directory": "./public", "run_worker_first": ["/agents/*"] },
-  "ai": { "binding": "AI" },
+  // Workers AI has no local simulation, so `wrangler dev` reaches the real model (`npm run dev:remote-ai`, signed in).
+  // `npm run dev` adds `--local`, which turns every remote binding off and uses the stub model (AI_STUB=1).
+  "ai": { "binding": "AI", "remote": true },
   "durable_objects": {
     "bindings": [
       { "name": "PlanAgent", "class_name": "PlanAgent" },

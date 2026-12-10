@@ -11,9 +11,11 @@ import {
 } from "../../src/ai/client";
 import type { AiCallOptions, Ledger } from "../../src/ai/client";
 import { checkText, factsFrom, knownIds } from "../../src/ai/fact-check";
-import { changeFacts, reviewFacts } from "../../src/ai/facts";
+import { answerFacts, changeFacts, optionsFacts, reviewFacts } from "../../src/ai/facts";
+import type { AnswerLookup, SinceReviewInput } from "../../src/ai/facts";
 import {
   ANSWER_SYSTEM,
+  answerMessages,
   EXPLAIN_KIND_LINES,
   EXPLAIN_SYSTEM,
   explainMessages,
@@ -29,10 +31,24 @@ import { parseRouteOutput, routeOutputJsonSchema } from "../../src/ai/schemas";
 import { createStubRunner } from "../../src/ai/stub";
 import type { StubScript } from "../../src/ai/stub";
 import { estimateInputTokens, neuronsFor } from "../../src/budget/ledger";
+import { diff } from "../../src/engine/diff";
 import { validateChanges } from "../../src/engine/validate";
 import { buildLogRecord } from "../../src/shared/log";
 import { REVIEW_ASKS_LABEL, REVIEW_CHANGED_LABEL } from "../../src/text/templates";
-import { D0, d, email, emailResult, fixedPlan, loaded, reviewInput, sample, split } from "./support/demo";
+import {
+  D0,
+  baselineResult,
+  d,
+  email,
+  emailResult,
+  fixedPlan,
+  fixedResult,
+  loaded,
+  options as fixOptionsForVnl2072,
+  reviewInput,
+  sample,
+  split,
+} from "./support/demo";
 
 const TOMORROW = "2026-12-10";
 
@@ -375,6 +391,66 @@ describe("the stub's default answers on the demo", () => {
     expect(checkText(result.value, factsFrom(facts, knownIds(email.plan), D0))).toEqual({ ok: true });
   });
 
+  // The chips, asked after the Reno transfer is applied (demo step 5), with what the route call looks up for each.
+  async function answer(lookup: Partial<AnswerLookup>, since: SinceReviewInput | null, question: string) {
+    const facts = answerFacts({
+      plan: fixedPlan,
+      result: fixedResult,
+      history: [...sample.history, ...email.history],
+      lookup: { builds: [], suppliers: [], parts: [], pos: [], ...lookup },
+      sinceReview: since,
+    });
+    const result = await runStream(
+      createStubRunner(),
+      options("answer", fakeLedger()),
+      answerMessages(facts, [], question),
+      () => undefined,
+    );
+    if (!result.ok) throw new Error(`The answer call failed: ${result.reason}`);
+    expect(checkText(result.value, factsFrom(facts, knownIds(fixedPlan), D0))).toEqual({ ok: true });
+    return result.value;
+  }
+  const sinceBaseline: SinceReviewInput = { reviewDate: sample.baseline.publishedAt, diffs: diff(baselineResult, fixedResult) };
+
+  it("answers a chip question from what it looked up, in text that passes the Fact_Checker", async () => {
+    const spine = await answer({ builds: ["VNL-2071", "VNL-2073"] }, sinceBaseline, "Why is the AMS-H1 spine rack late?");
+    expect(spine.split("\n")).toEqual([
+      "Here is what the plan shows.",
+      "- VNL-2071 is Short, 1 day late, held up by OPT-SR8.",
+      "- VNL-2073 is Short, 2 days late, held up by OPT-SR8.",
+    ]);
+    const kestrand = await answer({ suppliers: ["KESTRAND"] }, sinceBaseline, "Which builds depend on Kestrand Power?");
+    expect(kestrand).toMatch(/^- Builds that use parts from Kestrand Power: RNO-1041, .* and VNL-2074\.$/m);
+    expect(kestrand).toMatch(/^- Held up by Kestrand Power's parts: RNO-1044\.$/m);
+  });
+
+  it("answers a question that looks nothing up with what changed since the last review", async () => {
+    const changed = await answer({}, sinceBaseline, "What changed since last week's review?");
+    expect(changed).toMatch(/^- RNO-1044 went from Clear to At risk\.$/m);
+    expect(changed).toMatch(/^- VNL-2071 went from Clear to Short\.$/m);
+    const nothing = await answer({}, { reviewDate: D0, diffs: [] }, "What changed since last week's review?");
+    expect(nothing).toBe("Here is what the plan shows.\n- Nothing has changed since the last review.");
+  });
+
+  it("explains each fix option in rank order, in text that passes the Fact_Checker", async () => {
+    const facts = optionsFacts(fixOptionsForVnl2072, email.plan);
+    const result = await runStream(
+      createStubRunner(),
+      options("explain-options", fakeLedger()),
+      explainMessages("options", facts),
+      () => undefined,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.split("\n")).toEqual([
+      "Here is what the calculation shows.",
+      "- Option 1 ships 56 OPT-SR8 from Basalt Integration (Reno) to Lowmoor Systems (Venlo): VNL-2072 would be " +
+        "Clear; VNL-2071 would be Short, 1 day late.",
+      "- Option 2 puts VNL-2072 first in line for OPT-SR8 at Lowmoor Systems (Venlo): VNL-2072 would be Clear.",
+    ]);
+    expect(checkText(result.value, factsFrom(facts, knownIds(email.plan), D0))).toEqual({ ok: true });
+  });
+
   it("drafts a review with both labels that passes the Fact_Checker", async () => {
     const facts = reviewFacts({ ...reviewInput, asOf: D0, baselineDate: sample.baseline.publishedAt });
     const result = await runText(createStubRunner(), options("review-draft", fakeLedger()), reviewMessages(facts));
@@ -384,6 +460,13 @@ describe("the stub's default answers on the demo", () => {
     expect(lines).toContain(REVIEW_CHANGED_LABEL);
     expect(lines).toContain(REVIEW_ASKS_LABEL);
     expect(result.value).toMatch(/Ask .*PO-4471/);
+    // The Reno transfer is among the changes, as in demo step 6.
+    expect(lines.indexOf(REVIEW_ASKS_LABEL)).toBeGreaterThan(
+      lines.indexOf("- Decision: ship 56 OPT-SR8 from Basalt Integration (Reno) to Lowmoor Systems (Venlo) for VNL-2072."),
+    );
+    expect(lines).toContain(
+      "- Decision: ship 56 OPT-SR8 from Basalt Integration (Reno) to Lowmoor Systems (Venlo) for VNL-2072.",
+    );
     expect(checkText(result.value, factsFrom(facts, knownIds(fixedPlan), D0))).toEqual({ ok: true });
   });
 });

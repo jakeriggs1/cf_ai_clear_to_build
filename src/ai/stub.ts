@@ -7,7 +7,9 @@
 //   email gives; a note that PO-4480 arrives on a date gives that lot date change; a message ending in "?" is a
 //   question whose lookup lists the catalog ids and names it mentions; anything else is "other".
 // - answer, explanations and the review draft: short lines built only from the FACTS block in the prompt (the change
-//   lines, each build's status and days late, and the asks), so the text passes the Fact_Checker. A stream sends a
+//   lines, each build's status and days late, and the asks), so the text passes the Fact_Checker. An answer covers
+//   what the question looked up, or what changed since the last review when it looked nothing up; the options
+//   explanation says what each option does and where each build would end up. A stream sends a
 //   few events with `p` padding, then a usage event and `data: [DONE]`. Its first event is sent twice, as a repeated
 //   raw line, to exercise the client's duplicate filter.
 //
@@ -18,6 +20,7 @@
 
 import { addDays, daysBetween, isIsoDate } from "../engine/dates";
 import type { IsoDate } from "../engine/dates";
+import { listText } from "../text/format";
 import { REVIEW_ASKS_LABEL, REVIEW_CHANGED_LABEL } from "../text/templates";
 import { workersAiRunner } from "./client";
 import type { ModelRunner } from "./client";
@@ -312,20 +315,128 @@ function escapeRegex(s: string): string {
 // Text written only from the FACTS block, in the form each prompt asks for.
 function textReply(kind: CallKind, messages: readonly Message[]): string {
   const facts = factsIn(messages);
+  if (kind === "answer") return answerReply(facts);
+  if (kind === "explain-options") return optionsReply(facts);
   const { changes, builds, asks } = factLines(facts);
   if (kind === "review-draft") {
-    const changed = [...changes, ...builds];
+    const decided = isRec(facts) ? recs(facts.decisions).flatMap(decisionLine) : [];
+    const changed = [...changes, ...builds.slice(0, 5), ...decided.slice(0, 2)];
     return [
       REVIEW_CHANGED_LABEL,
-      ...(changed.length > 0 ? changed.slice(0, 5) : ["Nothing changed since the last review."]).map((l) => `- ${l}`),
+      ...(changed.length > 0 ? changed : ["Nothing changed since the last review."]).map((l) => `- ${l}`),
       REVIEW_ASKS_LABEL,
       ...(asks.length > 0 ? asks.slice(0, 5) : ["No asks this week."]).map((l) => `- ${l}`),
     ].join("\n");
   }
   const lines = [...changes, ...builds].slice(0, 4);
-  if (lines.length === 0) return "The plan facts do not answer that.";
-  const lead = kind === "answer" ? "Here is what the plan shows." : "Here is what the calculation shows.";
-  return [lead, ...lines.map((l) => `- ${l}`)].join("\n");
+  if (lines.length === 0) return NO_ANSWER;
+  return [CALC_LEAD, ...lines.map((l) => `- ${l}`)].join("\n");
+}
+
+const NO_ANSWER = "The plan facts do not answer that.";
+const ANSWER_LEAD = "Here is what the plan shows.";
+const CALC_LEAD = "Here is what the calculation shows.";
+
+// A decision of the review facts as a line of the draft's changes.
+function decisionLine(d: Rec): string[] {
+  if (typeof d.build !== "string") return [];
+  if (d.decision === "ship") {
+    return [`Decision: ship ${String(d.qty)} ${String(d.part)} from ${String(d.from)} to ${String(d.to)} for ${d.build}.`];
+  }
+  if (d.decision === "first in line") {
+    return [`Decision: ${d.build} goes first in line for ${String(d.part)} at ${String(d.partner)}.`];
+  }
+  return [];
+}
+
+function recs(value: unknown): Rec[] {
+  return Array.isArray(value) ? value.filter(isRec) : [];
+}
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+}
+
+function lateText(daysLate: unknown): string {
+  return typeof daysLate === "number" && daysLate > 0 ? `, ${daysLate} ${daysLate === 1 ? "day" : "days"} late` : "";
+}
+
+// "VNL-2071 is Short, 1 day late, held up by OPT-SR8." from a board row of the answer facts.
+function headlineLine(row: Rec): string | null {
+  if (typeof row.build !== "string" || typeof row.status !== "string") return null;
+  const held = row.status !== "Clear" && typeof row.gatingPart === "string" && row.gatingPart !== "";
+  return `${row.build} is ${row.status}${lateText(row.daysLate)}${held ? `, held up by ${row.gatingPart}` : ""}.`;
+}
+
+/**
+ * An answer from the parts of the facts the question looked up: each looked-up build's board row, and the builds a
+ * looked-up supplier, part or order touches. A question that looks nothing up gets what changed since the last
+ * review. The first board rows are the answer only when the facts hold neither.
+ */
+function answerReply(facts: unknown): string {
+  if (!isRec(facts)) return NO_ANSWER;
+  const board = recs(facts.board);
+  const lines: string[] = [];
+  const add = (line: string | null): void => {
+    if (line !== null && !lines.includes(line)) lines.push(line);
+  };
+
+  for (const b of recs(facts.builds)) {
+    const row = board.find((r) => r.build === b.build);
+    add(row === undefined ? null : headlineLine(row));
+  }
+  for (const s of recs(facts.suppliers)) {
+    if (typeof s.name !== "string") continue;
+    const using = strings(s.buildsUsingParts);
+    const held = strings(s.buildsHeldUp);
+    if (using.length > 0) add(`Builds that use parts from ${s.name}: ${listText(using)}.`);
+    if (held.length > 0) add(`Held up by ${s.name}'s parts: ${listText(held)}.`);
+  }
+  for (const p of recs(facts.parts)) {
+    const needing = recs(p.partners).flatMap((x) => recs(x.builds).flatMap((b) => strings([b.build])));
+    if (typeof p.part === "string" && needing.length > 0) add(`Builds that need ${p.part}: ${listText(needing)}.`);
+  }
+  for (const o of recs(facts.orders)) {
+    const covers = strings(o.covers);
+    if (typeof o.po === "string" && covers.length > 0) add(`${o.po} covers ${listText(covers)}.`);
+  }
+
+  if (lines.length === 0 && isRec(facts.sinceReview)) {
+    for (const b of recs(facts.sinceReview.builds)) {
+      const before = isRec(b.before) ? b.before.status : undefined;
+      const after = isRec(b.after) ? b.after.status : undefined;
+      if (typeof b.build !== "string" || typeof after !== "string") continue;
+      add(typeof before === "string" ? `${b.build} went from ${before} to ${after}.` : `${b.build} is ${after}.`);
+    }
+    for (const change of strings(facts.sinceReview.changes)) add(`Applied: ${change}`);
+    if (lines.length === 0) add("Nothing has changed since the last review.");
+  }
+  if (lines.length === 0) for (const row of board.slice(0, 4)) add(headlineLine(row));
+  if (lines.length === 0) return NO_ANSWER;
+  return [ANSWER_LEAD, ...lines.slice(0, 5).map((l) => `- ${l}`)].join("\n");
+}
+
+/** The fix options in rank order: what each one does, and where each build it touches ends up. */
+function optionsReply(facts: unknown): string {
+  if (!isRec(facts)) return NO_ANSWER;
+  const build = typeof facts.build === "string" ? facts.build : "";
+  const lines: string[] = [];
+  for (const o of recs(facts.options).slice(0, 4)) {
+    let what: string;
+    if (o.type === "transfer") what = `ships ${String(o.qty)} ${String(o.part)} from ${String(o.from)} to ${String(o.to)}`;
+    else if (o.type === "first in line") what = `puts ${build} first in line for ${String(o.part)} at ${String(o.partner)}`;
+    else continue;
+    const effects = recs(o.effects).flatMap((e) =>
+      typeof e.build === "string" && typeof e.afterStatus === "string"
+        ? [`${e.build} would be ${e.afterStatus}${lateText(e.afterDaysLate)}`]
+        : [],
+    );
+    lines.push(`Option ${String(o.rank)} ${what}${effects.length > 0 ? `: ${effects.join("; ")}` : ""}.`);
+  }
+  if (lines.length === 0) {
+    return typeof facts.noFixReason === "string" ? `No fix found: ${facts.noFixReason}.` : NO_ANSWER;
+  }
+  return [CALC_LEAD, ...lines.map((l) => `- ${l}`)].join("\n");
 }
 
 // The facts object: the JSON line after "FACTS:" in the user message.

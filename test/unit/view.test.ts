@@ -278,7 +278,11 @@ describe("fix options in the plan views", () => {
       before: { status: "Short", statusLabel: "Short", daysLate: 6, daysLateLabel: "6 days late" },
       after: { status: "Clear", statusLabel: "Clear", daysLate: 0, daysLateLabel: "on time" },
     });
-    expect(first?.summary).toContain("No Reno build gets later.");
+    // The panel shows the title above the summary, so the summary doesn't repeat it.
+    expect(views.options?.items.map((o) => o.summary)).toEqual([
+      "VNL-2072 goes from 6 days late to on time, VNL-2071 from 9 to 1. No Reno build gets later.",
+      "VNL-2072 goes from 6 days late to on time. Nothing else changes.",
+    ]);
   });
 
   it("has no options for a selected build that is not Short", () => {
