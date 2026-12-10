@@ -8,6 +8,9 @@
 // ResolvedChange: one shape per change type, with every id resolved to the plan's own spelling, ready for
 // applyChanges.
 //
+// An OptionAction is what a fix option does to the plan. fixOptions (./options) produces them and applyOption
+// (./apply) applies them.
+//
 // This module is plain types and constants. Like the rest of the engine, it imports nothing outside src/engine/.
 
 import type { IsoDate } from "./dates";
@@ -145,3 +148,31 @@ export interface ValidationResult {
    * fifth. */
   readonly resolved: readonly (ResolvedChange | null)[];
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Fix option actions
+// ---------------------------------------------------------------------------------------------------------------
+
+/** What confirming a fix option does to the plan (Requirements 11.13 and 11.14). */
+export type OptionAction =
+  | {
+      /** Ship stock on hand from one partner to another. */
+      readonly type: "transfer";
+      readonly partId: string;
+      /** The partner whose stock on hand ships the parts. */
+      readonly fromPartnerId: string;
+      /** The partner that receives the transfer lot. */
+      readonly toPartnerId: string;
+      readonly qty: number;
+      /** The as-of date plus the lane's transfer days. */
+      readonly arrivalDate: IsoDate;
+    }
+  | {
+      /** Rank builds ahead of unranked builds for one part at one partner. */
+      readonly type: "first_in_line";
+      readonly partnerId: string;
+      readonly partId: string;
+      /** Build ids, first to last. They get ranks 1, 2, 3 and so on, and replace every rank for this partner and
+       * part. */
+      readonly order: readonly string[];
+    };
