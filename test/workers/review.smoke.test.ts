@@ -12,7 +12,7 @@ import { ReviewWorkflow } from "../../src/workflow/review-workflow";
 
 // A quick check that the Review_Workflow runs in workerd with the stub model (AI_STUB is "1"): Load sample, Run weekly
 // review, the steps up to the wait for approval, Approve with an edited text, and the publish that makes the review
-// the new baseline. Task 10.2 adds the full tests: the draft retries, rejection, the timeout, failures and the
+// the new baseline. review.test.ts has the full tests: the draft retries, rejection, the timeout, failures and the
 // scheduled run.
 //
 // The callables go through the Worker over a WebSocket, as the browser makes them, with a fresh Visitor_Id and a

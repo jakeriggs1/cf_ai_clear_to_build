@@ -11,8 +11,8 @@ import type { ClientState } from "../../src/shared/protocol";
 import { formatDateShort } from "../../src/text/format";
 
 // A quick check of applyOption in workerd, with the stub model (AI_STUB is "1"): after the sample email is applied,
-// the transfer for VNL-2072 records one decision, adds TR-1 at Venlo and makes VNL-2072 Clear. Task 9.8 adds the full
-// tests.
+// the transfer for VNL-2072 records one decision, adds TR-1 at Venlo and makes VNL-2072 Clear. options.test.ts has the
+// full tests.
 //
 // The calls go through the Worker over a WebSocket, as the browser makes them, with a fresh Visitor_Id and a fresh
 // CF-Connecting-IP from 2001:db8::/32 (the documentation range), so this file has its own buckets in both turn

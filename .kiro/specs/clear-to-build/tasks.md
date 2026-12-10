@@ -251,18 +251,18 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - A timing test checks that the median over 50 runs of the sample plus all options is under 5 ms.
     - _Requirements: 11.10, 11.16, 11.17, 12.3, 12.4, 13.17, 22.8, 23.1_
 
-- [-] 6. Checkpoint: the engine is complete
+- [x] 6. Checkpoint: the engine is complete
   - Run the whole unit project. All examples, pinned results and properties 1 to 15 and 19 to 24 must pass, at 100
     or more runs each. Commit. Ask Jake only if a pinned result in `IDEA.md` can't be reproduced.
 
-- [ ] 7. Build the text and AI layer
-  - [ ] 7.1 Write formatting and templates
+- [x] 7. Build the text and AI layer
+  - [x] 7.1 Write formatting and templates
     - `src/text/format.ts` formats dates as weekday, month and day in UTC, and formats quantities.
     - `src/text/templates.ts` writes the plain-words lines of the change card, the explanations for a change, the
       options and a fix, the review draft, the model-unavailable and rate-limit notices, and the no-fix message.
     - Add unit tests on the sample.
     - _Requirements: 5.5, 8.1, 10.4, 10.5, 16.2, 21.2_
-  - [ ] 7.2 Write the facts builders and the Fact_Checker
+  - [x] 7.2 Write the facts builders and the Fact_Checker
     - `src/ai/facts.ts` builds the facts for a change, the options, an answer and the review from engine output. The
       change facts include the 40 optics on hand and the 112 needed for the sample.
     - `src/ai/fact-check.ts`:
@@ -270,10 +270,10 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       - finds dates in each supported format and numbers;
       - returns the values that don't match.
     - _Requirements: 10.1, 10.2_
-  - [ ] 7.3 Write property test for the Fact_Checker
+  - [x] 7.3 Write property test for the Fact_Checker
     - **Property 18: The Fact_Checker accepts facts and catches anything else**
     - **Validates: Requirements 10.2**
-  - [ ] 7.4 Write the prompts and prompt builders
+  - [x] 7.4 Write the prompts and prompt builders
     - `src/ai/prompts.ts` holds `ROUTE_SYSTEM`, `ROUTE_USER`, `ROUTE_RETRY`, `ANSWER_SYSTEM`, `ANSWER_USER`,
       `EXPLAIN_SYSTEM` with its kind lines, `REVIEW_SYSTEM` and `REVIEW_RETRY`, as in the design.
     - The builders:
@@ -281,13 +281,13 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       - bound the answer context to 6 messages of 600 characters and under 6,000 estimated tokens;
       - filter lookup ids into known ids and `not_in_plan`.
     - _Requirements: 9.2, 9.3, 9.4, 9.8, 20.1_
-  - [ ] 7.5 Write property test for the lookup filter
+  - [x] 7.5 Write property test for the lookup filter
     - **Property 16: Lookup ids are filtered against the plan**
     - **Validates: Requirements 9.3**
-  - [ ] 7.6 Write property test for the answer prompt bound
+  - [x] 7.6 Write property test for the answer prompt bound
     - **Property 17: The answer prompt is bounded**
     - **Validates: Requirements 9.8**
-  - [ ] 7.7 Write the AI_Client and its stub runner
+  - [x] 7.7 Write the AI_Client and its stub runner
     - In `src/ai/client.ts`:
       - `runJson` sends `response_format` with the JSON Schema and accepts a string or an object in `response`;
       - `runStream` parses server-sent events and drops only an exact repeated raw line;
@@ -300,20 +300,20 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       local demo.
     - Add unit tests for each of these behaviors.
     - _Requirements: 7.2, 16.4, 16.5, 17.7, 18.1, 21.1, 22.1_
-  - [ ] 7.8 Write the budget ledger
+  - [x] 7.8 Write the budget ledger
     - In `src/budget/ledger.ts`, pure `reserve` and `settle` functions keyed by UTC day, refusing when committed
       plus reserved plus the estimate would exceed the budget.
     - _Requirements: 18.1, 18.2, 18.3, 18.5_
-  - [ ] 7.9 Write property test for the budget ledger
+  - [x] 7.9 Write property test for the budget ledger
     - **Property 25: The budget ledger never overspends**
     - **Validates: Requirements 18.1, 18.2, 18.3, 18.5**
 
-- [ ] 8. Build the Worker and the BudgetCounter
-  - [ ] 8.1 Write the BudgetCounter Durable Object
+- [x] 8. Build the Worker and the BudgetCounter
+  - [x] 8.1 Write the BudgetCounter Durable Object
     - In `src/budget/budget-counter.ts`, a SQLite Durable Object with `reserve` and `settle` RPC methods over the
       ledger, with the global budget from `GLOBAL_DAILY_NEURONS` (8,000).
     - _Requirements: 18.2, 18.4, 18.5_
-  - [ ] 8.2 Write the Worker fetch handler
+  - [x] 8.2 Write the Worker fetch handler
     - In `src/worker.ts`, handle only `/agents/plan-agent/{id}` and return 404 for anything else under `/agents/`:
       - check the v4 UUID and return 400 if it fails;
       - check `Origin` and return 403 if it differs;
@@ -322,10 +322,10 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       - add `nosniff` and `Referrer-Policy` to responses that aren't upgrades.
     - Export `PlanAgent`, `ReviewWorkflow` and `BudgetCounter`.
     - _Requirements: 1.3, 1.4, 17.1, 19.2, 19.3, 19.4_
-  - [ ] 8.3 Write property test for the Visitor_Id validator
+  - [x] 8.3 Write property test for the Visitor_Id validator
     - **Property 11: Visitor ids are validated exactly**
     - **Validates: Requirements 1.4**
-  - [ ] 8.4 Write the Worker integration tests
+  - [x] 8.4 Write the Worker integration tests
     - In the workers project, check:
       - 400 for bad ids and 404 for other agent paths, including the BudgetCounter;
       - 403 for a foreign `Origin`;
@@ -333,15 +333,15 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       - the CSP, `nosniff` and `Referrer-Policy` headers on `/`.
     - _Requirements: 1.4, 17.1, 19.1, 19.2, 19.4_
 
-- [ ] 9. Build the Plan_Agent
-  - [ ] 9.1 Write the storage layer
+- [x] 9. Build the Plan_Agent
+  - [x] 9.1 Write the storage layer
     - In `src/agent/store.ts`:
       - create the tables from the design;
       - read the `Plan` from SQLite and write a changed plan back inside `transactionSync`;
       - query the history: date events, changes and decisions since a date, and the baseline review;
       - trim the chat to 200 messages and the call log to 50 records.
     - _Requirements: 8.2, 8.6, 12.1, 13.16, 15.3_
-  - [ ] 9.2 Write the PlanAgent core and view models
+  - [x] 9.2 Write the PlanAgent core and view models
     - In `src/agent/plan-agent.ts`:
       - `initialState`, with `validateStateChange` refusing any write from a client;
       - `onStart` creates the tables;
@@ -352,7 +352,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - In `src/agent/view.ts`, build the board rows (both views when they differ, and "No supply"), the build detail
       (date history with a count, supplier record, past-due labels), the since-review panel and the memory panel.
     - _Requirements: 1.5, 2.1, 2.2, 2.6, 2.7, 2.8, 2.9, 5.1, 5.2, 5.3, 5.6, 6.1, 6.2, 6.3, 6.4, 6.5, 12.1, 12.2, 12.3, 15.1, 15.2, 17.8_
-  - [ ] 9.3 Write the core Plan_Agent integration tests
+  - [x] 9.3 Write the core Plan_Agent integration tests
     - Check:
       - two Visitor_Ids are isolated;
       - Load sample fills the board;
@@ -361,7 +361,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       - two connected clients get the same update;
       - no table holds an IP address after a session.
     - _Requirements: 1.5, 2.7, 2.9, 15.1, 15.2, 17.8, 23.5_
-  - [ ] 9.4 Write the update path of the chat pipeline
+  - [x] 9.4 Write the update path of the chat pipeline
     - In `src/agent/chat.ts`, `sendMessage` does this, in order:
       1. Applies the 4,000-character cap, both turn limiters and a budget reservation.
       2. Stores the message and discards a pending card.
@@ -372,7 +372,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - The callables `editCard` (re-checks the change), `applyCard` (one transaction, then refresh, then the
       what-changed list), `discardCard` and `manualCard`.
     - _Requirements: 7.1, 7.2, 7.11, 7.12, 7.13, 7.15, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.9, 8.10, 16.3, 17.2, 17.3, 17.4, 17.6, 20.3_
-  - [ ] 9.5 Write the question and explanation paths
+  - [x] 9.5 Write the question and explanation paths
     - For a question: filter the lookup ids, build the answer facts, stream with `chat-delta` broadcasts, fact-check
       the full text, and store the message with `unverifiedNumbers` when the check fails.
     - `streamExplanation` for a change, the options and a fix replaces the text with the template and sets
@@ -380,7 +380,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - The `other` kind gets a template reply.
     - When the model is unavailable, set `state.ai` and post the notice.
     - _Requirements: 9.1, 9.2, 10.1, 10.5, 10.6, 11.11, 16.1, 16.2, 20.2, 21.1_
-  - [ ] 9.6 Write the chat integration tests
+  - [x] 9.6 Write the chat integration tests
     - With the stub runner, check:
       - the sample email produces a card with the split;
       - invalid JSON then valid JSON makes two calls, with the errors in the second;
@@ -394,29 +394,29 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       - the turn limits refuse without a model call;
       - 4,000 characters are accepted and 4,001 refused.
     - _Requirements: 7.11, 7.12, 7.13, 7.15, 8.3, 8.5, 8.9, 9.2, 10.5, 10.6, 16.1, 16.2, 16.3, 17.2, 17.3, 17.4, 17.6, 20.2, 20.3_
-  - [ ] 9.7 Write fix options and decisions in the agent
+  - [x] 9.7 Write fix options and decisions in the agent
     - Selecting a Short build stores its options in the state and streams the options explanation once per option
       set.
     - `applyOption` re-checks the option against the current plan, applies it in one transaction, records a
       decision with its details and time, refreshes, and streams the fix explanation.
     - _Requirements: 11.1, 11.9, 11.11, 11.12, 11.13, 11.14, 11.15_
-  - [ ] 9.8 Write the fix option integration tests
+  - [x] 9.8 Write the fix option integration tests
     - After the sample email, selecting VNL-2072 shows the two options in order. Applying the first records a
       decision, adds the transfer lot, and gives the board from `IDEA.md`.
     - _Requirements: 11.15, 11.16, 11.17_
-  - [ ] 9.9 Write activity tracking, the schedule and idle cleanup
+  - [x] 9.9 Write activity tracking, the schedule and idle cleanup
     - Each callable updates `last_activity_at`.
     - `setSchedule` starts or cancels a 7-day `scheduleEvery` that calls `scheduledReview`. The schedule is off by
       default.
     - `idleCheck` runs 30 days after the latest activity and either reschedules itself or calls `destroy()`.
     - _Requirements: 14.1, 14.2, 14.4, 14.5_
-  - [ ] 9.10 Write the schedule and cleanup integration tests
+  - [x] 9.10 Write the schedule and cleanup integration tests
     - Check that the schedule is off by default, that turning it on creates the interval, and that `idleCheck` with
       activity older than 30 days deletes all data while newer activity reschedules it.
     - _Requirements: 14.1, 14.2, 14.4, 14.5_
 
-- [ ] 10. Build the Review_Workflow
-  - [ ] 10.1 Write the workflow and the agent's review methods
+- [x] 10. Build the Review_Workflow
+  - [x] 10.1 Write the workflow and the agent's review methods
     - In `src/workflow/review-workflow.ts`, the steps run in order:
       1. `snapshot`
       2. `recalculate`
@@ -436,7 +436,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       - `onWorkflowProgress` and `onWorkflowError` map to the step states;
       - `scheduledReview`.
     - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.5, 13.6, 13.7, 13.8, 13.9, 13.10, 13.11, 13.12, 13.13, 13.14, 13.15, 13.16, 14.3, 22.3_
-  - [ ] 10.2 Write the Review_Workflow integration tests
+  - [x] 10.2 Write the Review_Workflow integration tests
     - Use `introspectWorkflowInstance` to check:
       - the step order and the progress states (queued, running, done, waiting);
       - `draft-1` failing and `draft-2` passing;
@@ -449,7 +449,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       - an idle scheduled run making no model call.
     - _Requirements: 10.3, 10.4, 13.2, 13.4, 13.5, 13.10, 13.12, 13.13, 13.14, 13.15, 14.3, 23.4_
 
-- [ ] 11. Checkpoint: the server is complete
+- [-] 11. Checkpoint: the server is complete
   - Run both test projects and the typecheck, and commit. All unit, property and integration tests must pass.
 
 - [ ] 12. Build the Board_UI

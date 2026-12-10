@@ -13,7 +13,7 @@ import { replacedNotice } from "../../src/text/templates";
 
 // Quick checks of the chat pipeline in workerd, with the stub model (AI_STUB is "1"): the sample email becomes a
 // pending change card, applying it makes the three Venlo builds Short and streams an explanation, a question gets a
-// streamed answer, and selecting a Short build streams its options explanation once. Task 9.6 adds the full tests.
+// streamed answer, and selecting a Short build streams its options explanation once. chat.test.ts has the full tests.
 //
 // The calls go over Durable Object RPC, so there is no WebSocket connection and the per-IP turn key is "ip:none".
 // Every message and every explanation takes a turn from both limiters (6 per visitor and 20 per IP a minute), so

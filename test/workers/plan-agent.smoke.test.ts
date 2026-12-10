@@ -7,7 +7,7 @@ import type { PlanAgent } from "../../src/agent/plan-agent";
 import { todayUtc } from "../../src/shared/clock";
 
 // A quick check that the Plan_Agent runs in workerd: its callables reach SQLite, the engine and the synced state.
-// Task 9.3 adds the full integration tests.
+// plan-agent.test.ts has the full integration tests.
 describe("Plan_Agent smoke", () => {
   it("loads the sample into a fresh visitor's state, and asks before replacing it", async () => {
     const stub = await getAgentByName(env.PlanAgent, crypto.randomUUID());

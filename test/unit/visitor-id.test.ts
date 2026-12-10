@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { isVisitorId } from "../../src/shared/visitor-id";
 
-// Example tests for the Visitor_Id validator (Requirement 1.4). Task 8.3 adds the property test.
+// Example tests for the Visitor_Id validator (Requirement 1.4). visitor-id.property.test.ts has the property test.
 
 const VALID = "3f2a9c1e-7b4d-4e2a-9c1f-0a1b2c3d4e5f";
 
