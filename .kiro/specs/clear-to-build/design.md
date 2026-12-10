@@ -1005,8 +1005,12 @@ partners unchanged.
 
 ### Property 5: Past-due lots arrive on the as-of date
 
-*For any* plan, moving every open lot dated before the as-of date to exactly the as-of date leaves the calculated
-result unchanged, except that the moved lots are no longer flagged past due.
+*For any* plan, moving every open lot whose promised date is before the as-of date to exactly the as-of date leaves
+every build's promised view unchanged, except that the moved lots are no longer flagged past due. Transfer lots keep
+their own date in both views, so for them the same holds in the likely view as well.
+
+The likely view is excluded for supplier lots because a supplier lot's likely date is its promised date plus its
+supplier's likely delay, so moving the promised date moves the likely date too.
 
 **Validates: Requirements 3.12**
 
