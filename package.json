@@ -1,0 +1,35 @@
+{
+  "name": "cf-ai-clear-to-build",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Clear to Build: a rack build readiness planner on Cloudflare Workers, Agents, Workflows and Workers AI.",
+  "license": "MIT",
+  "scripts": {
+    "build:client": "node scripts/build-client.mjs",
+    "dev": "npm run build:client && wrangler dev",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.client.json",
+    "types": "wrangler types",
+    "deploy": "npm run build:client && wrangler deploy",
+    "smoke": "node scripts/smoke.ts",
+    "screenshot": "node scripts/screenshot.ts"
+  },
+  "dependencies": {
+    "agents": "^0.35.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.11.1",
+    "@types/node": "^24.19.4",
+    "esbuild": "^0.28.2",
+    "fast-check": "^4.11.0",
+    "playwright-core": "^1.65.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.172.1"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

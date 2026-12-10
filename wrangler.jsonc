@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cf-ai-clear-to-build",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-09",
+  "compatibility_flags": ["nodejs_compat"],
+  "upload_source_maps": true,
+  // Static files are served without running the Worker. Only /agents/* runs it.
+  "assets": { "directory": "./public", "run_worker_first": ["/agents/*"] },
+  "ai": { "binding": "AI" },
+  "durable_objects": {
+    "bindings": [
+      { "name": "PlanAgent", "class_name": "PlanAgent" },
+      { "name": "BUDGET", "class_name": "BudgetCounter" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PlanAgent", "BudgetCounter"] }],
+  "workflows": [
+    { "name": "weekly-review", "binding": "REVIEW_WORKFLOW", "class_name": "ReviewWorkflow" }
+  ],
+  "ratelimits": [
+    { "name": "REQ_IP_LIMITER", "namespace_id": "4101", "simple": { "limit": 120, "period": 60 } },
+    { "name": "TURN_VISITOR_LIMITER", "namespace_id": "4102", "simple": { "limit": 6, "period": 60 } },
+    { "name": "TURN_IP_LIMITER", "namespace_id": "4103", "simple": { "limit": 20, "period": 60 } }
+  ],
+  "vars": {
+    "MODEL_ID": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "GLOBAL_DAILY_NEURONS": "8000",
+    "VISITOR_DAILY_NEURONS": "1500",
+    "MAX_INPUT_CHARS": "4000"
+  },
+  "observability": { "enabled": true }
+}

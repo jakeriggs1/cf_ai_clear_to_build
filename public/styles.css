@@ -1,0 +1,13 @@
+/* Placeholder styles. Task 12.6 writes the layout. System fonts only; no external fonts. */
+
+:root {
+  color-scheme: light;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: #1a1a1a;
+  background: #ffffff;
+}
+
+body {
+  margin: 0;
+  padding: 1rem;
+}
