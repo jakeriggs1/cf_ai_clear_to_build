@@ -89,6 +89,43 @@ output tokens:
 
 The README reports the measured numbers from the live smoke run (Requirement 26.7).
 
+**Measured on the live App (2026-12-10, task 15.2).** From `getUsage()` in the live smoke run, which passed with
+real Llama 3.3 responses at every model step:
+
+| Call | Input tokens | Output tokens | Neurons |
+| --- | --- | --- | --- |
+| Route and extract the sample email | 1,573 | 66 to 78 | 56 |
+| Explain the applied change | 793 | 78 to 88 | 38 to 40 |
+| Explain the fix options | 414 | 85 to 112 | 29 to 34 |
+| Explain the applied fix | 719 | 77 to 83 | 35 to 37 |
+| Draft the weekly review | 809 | 112 | 45 |
+| **Demo steps 1 to 6** | | | **about 205** |
+| One question (route call plus streamed answer) | about 3,800 | about 75 | 115 to 118 |
+| A message routed as "other" (route call only) | 1,552 | 7 | 43 |
+| **The smoke run (the demo, one question and the injection message)** | 9,653 | 508 | **366** |
+
+Outputs came in shorter than estimated, so the demo costs less than the 340 to 400 Neurons estimated above. The
+average model turn is about 52 Neurons. 8,000 Neurons a day covers about 21 smoke-length sessions, or about 39 runs
+of the core demo.
+
+CPU time, from `wrangler tail` over four live smoke runs (about 200 invocations), differs from the estimates in the
+table above:
+
+- The Worker's own fetch handler, the only invocation the 10 ms Free limit for HTTP requests applies to, used 0 to
+  3 ms.
+- Plan_Agent WebSocket messages used 1 ms at the median. The messages that run the engine and write the plan (load
+  sample, apply a card, select a Short build, apply an option) used 15 to 64 ms. The Durable Objects limits page lists
+  30 s of CPU per request or WebSocket message.
+- The Review_Workflow `run` invocation used 20 to 50 ms in total for the five steps before the approval wait
+  (snapshot, recalculate, compare, draft-1 and save-draft), against 10 ms per step on Free. The tail reports one CPU
+  figure per invocation, not per step.
+- No invocation ended with `exceededCpu`. The Workers limits page notes that each isolate allows some overage when a
+  Worker runs over the limit only now and then.
+
+During the live run, Workers AI sent a streamed piece that was only digits ("1") as a JSON number in `response`, with
+the string in `choices[0].delta.content`. The AI_Client now reads the delta first (see `pieceOf` in
+`src/ai/client.ts`).
+
 ## Architecture
 
 ```mermaid

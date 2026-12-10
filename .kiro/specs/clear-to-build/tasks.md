@@ -525,14 +525,14 @@ These rules hold after every task (Requirements 23.9 and 25.4):
       limits to a Durable Object counter and say so in the design.
     - With Jake's go, run `npm run deploy` and record the `workers.dev` URL.
     - _Requirements: 24.1, 24.2, 24.3_
-  - [-] 15.2 Run the live smoke and measure
+  - [x] 15.2 Run the live smoke and measure
     - Run `node scripts/smoke.ts --url <live>` until it passes with real Llama 3.3 responses. Later fixes redeploy
       without asking again.
     - Record the Neurons per call kind and per typical turn.
     - Check the CPU time per request in Workers Logs against the 10 ms limit.
     - Check that the live browser connects under the CSP.
     - _Requirements: 7.14, 9.1, 13.17, 22.7, 24.4, 28.1_
-  - [ ] 15.3 Capture screenshots and check accessibility
+  - [-] 15.3 Capture screenshots and check accessibility
     - `scripts/screenshot.ts` uses `playwright-core` with `channel: "msedge"` and the live URL:
       - it saves `docs/screenshot.png` after demo step 4;
       - it takes a 375 px capture to check the one-column layout with no sideways scroll;
