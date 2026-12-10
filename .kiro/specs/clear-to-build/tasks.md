@@ -518,7 +518,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
 - [x] 14. Checkpoint: the local demo works end to end
   - All tests pass, the typecheck is clean, the local smoke run passes, and everything is committed.
 
-- [-] 15. Deploy and verify live
+- [x] 15. Deploy and verify live
   - [x] 15.1 Deploy for the first time
     - Jake runs `npx wrangler login` and signs in himself.
     - Confirm that the rate limiting bindings are accepted on the Free plan. If they aren't, switch the per-minute
@@ -532,7 +532,7 @@ These rules hold after every task (Requirements 23.9 and 25.4):
     - Check the CPU time per request in Workers Logs against the 10 ms limit.
     - Check that the live browser connects under the CSP.
     - _Requirements: 7.14, 9.1, 13.17, 22.7, 24.4, 28.1_
-  - [-] 15.3 Capture screenshots and check accessibility
+  - [x] 15.3 Capture screenshots and check accessibility
     - `scripts/screenshot.ts` uses `playwright-core` with `channel: "msedge"` and the live URL:
       - it saves `docs/screenshot.png` after demo step 4;
       - it takes a 375 px capture to check the one-column layout with no sideways scroll;
