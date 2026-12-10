@@ -348,8 +348,11 @@ function lateText(h: Headline): string {
   return formatDaysLate(h.daysLate) + (h.view === "likely" ? " on likely dates" : "");
 }
 
-// One fix option, without its number.
-function optionSentence(option: FixOption, plan: Plan): string {
+/**
+ * One fix option in plain words, without its number: what it does, then its effect on every build whose promised
+ * days late it changes, the selected build first. The lines of optionsExplanation are these sentences, numbered.
+ */
+export function optionSentence(option: FixOption, plan: Plan): string {
   const { action } = option;
   const what =
     action.type === "transfer"
