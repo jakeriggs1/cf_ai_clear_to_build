@@ -630,7 +630,9 @@ describe("No client IP is stored or logged (Requirement 17.8)", () => {
     });
 
     const stub = await planAgent(id);
-    const scan = await runInDurableObject(stub, async (_agent: PlanAgent, ctx) => {
+    const scan = await runInDurableObject(stub, async (agent: PlanAgent, ctx) => {
+      // The first activity schedules the idle check in the background, which sets the alarm.
+      await agent.whenIdle();
       const sql = ctx.storage.sql;
       const tables = sql
         .exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
@@ -641,6 +643,7 @@ describe("No client IP is stored or logged (Requirement 17.8)", () => {
       const found: string[] = [];
       for (const table of tables) {
         // _cf_ tables are Cloudflare's own and can't be read with SQL. _cf_KV is read through storage.list() below.
+        // _cf_METADATA holds the alarm time, set by the idle check's schedule (Requirement 14.5).
         if (table.startsWith("_cf_")) {
           skipped.push(table);
           continue;
@@ -666,7 +669,7 @@ describe("No client IP is stored or logged (Requirement 17.8)", () => {
     // Every table was read: the App's ctb_ tables and the SDK's cf_agents_ tables, with the plan in them.
     expect(scan.read).toEqual(expect.arrayContaining([...STORE_TABLES, "cf_agents_state"]));
     expect(scan.read.some((t) => t.startsWith("cf_agents_"))).toBe(true);
-    expect(scan.skipped).toEqual(["_cf_KV"]);
+    expect(scan.skipped).toEqual(["_cf_KV", "_cf_METADATA"]);
     expect(scan.kvKeys).toBeGreaterThan(0);
     expect(scan.found).toEqual([]);
 

@@ -1,5 +1,5 @@
 // The visitor's Plan_Agent: one Agents SDK agent per Visitor_Id, backed by a SQLite Durable Object (Requirements 1.5,
-// 2, 5, 6, 11.13 to 11.15, 12, 15 and 17.8).
+// 2, 5, 6, 11.13 to 11.15, 12, 14, 15 and 17.8).
 //
 // The agent holds the visitor's plan and history in SQLite (./store), calculates it with the Planning_Engine on
 // today's UTC date, and keeps a view of the result in its synced state (./view, src/shared/protocol.ts). The SDK
@@ -22,9 +22,22 @@
 // "agents"), `name`, `terminateWorkflow`, `cancelSchedule`, `broadcast(message)`, and `getCurrentAgent()`, whose
 // `connection` is the calling WebSocket connection inside a callable (the SDK runs each WebSocket RPC inside an
 // invocation context with that connection) and undefined over Durable Object RPC.
+//
+// Scheduling (Requirement 14), also checked against agents 0.35.1:
+// - `schedule(when, callback, payload?, options?)`: `when` is a Date (type "scheduled"), a delay in seconds
+//   ("delayed") or a cron string. Times are stored in whole seconds, rounded down. A one-shot schedule is not
+//   idempotent unless `{ idempotent: true }` is passed, and its row is deleted after its callback returns.
+// - `scheduleEvery(intervalSeconds, callback, payload?, options?)`: a recurring "interval" schedule whose first run is
+//   one interval from now; at most 30 days. It is idempotent on callback, interval and payload: calling it again
+//   returns the existing schedule.
+// - `cancelSchedule(id)` resolves to false when no schedule has that id. `getSchedules()` is deprecated in favor of
+//   `listSchedules(criteria?)` and `getScheduleById(id)`, both async.
+// - A callback is the name of a public method (`keyof this`), called as `method(payload, schedule)`.
+// - `destroy()` drops every table, deletes the alarm and all storage, then aborts the instance. The SDK documents it
+//   as safe to call from a scheduled callback.
 
 import { Agent, callable, getCurrentAgent } from "agents";
-import type { Connection, ConnectionContext } from "agents";
+import type { Connection, ConnectionContext, Schedule } from "agents";
 import { z } from "zod";
 
 import type { ModelRunner } from "../ai/client";
@@ -74,7 +87,17 @@ import { buildSample } from "../sample/sample";
 import { startOfDayMs, todayUtc } from "../shared/clock";
 import { hashIp } from "../shared/ip-hash";
 import { log, logError } from "../shared/log";
-import type { Ack, CallableArgs, ChatMessage, ClientState, ErrorCode, UsageReport } from "../shared/protocol";
+import type {
+  Ack,
+  CallableArgs,
+  ChatMessage,
+  ClientState,
+  EpochMs,
+  ErrorCode,
+  ScheduleView,
+  UsageReport,
+} from "../shared/protocol";
+import { formatDateShort } from "../text/format";
 
 /** What the agent keeps on each WebSocket connection: a hash prefix of the client IP, never the IP itself. */
 export interface ConnectionInfo {
@@ -106,7 +129,34 @@ const OK: Ack = { ok: true };
 // The panels that no longer apply once the plan is replaced or deleted.
 const CLEARED_PANELS: Partial<ClientState> = { pendingCard: null, lastChange: null, review: null, options: null };
 
-const SCHEDULE_OFF: ClientState["schedule"] = { on: false, nextRun: null, nextRunLabel: null };
+const SCHEDULE_OFF: ScheduleView = { on: false, nextRun: null, nextRunLabel: null };
+
+/** Days without visitor activity after which the idle check deletes the visitor's data (Requirement 14.5). */
+export const IDLE_DAYS = 30;
+
+/** Days between the weekly schedule's reviews (Requirement 14.2). */
+export const SCHEDULE_DAYS = 7;
+
+const DAY_MS = 86_400_000;
+const IDLE_MS = IDLE_DAYS * DAY_MS;
+const SCHEDULE_MS = SCHEDULE_DAYS * DAY_MS;
+
+const SetScheduleArgs = z.strictObject({ on: z.boolean() });
+
+/**
+ * When the idle check for an activity at `lastActivityAt` runs: IDLE_DAYS later, rounded up to a whole second. The
+ * SDK stores schedule times in whole seconds, rounded down, which could otherwise run the check just before the
+ * IDLE_DAYS are up.
+ */
+function idleCheckAt(lastActivityAt: EpochMs): Date {
+  return new Date(Math.ceil((lastActivityAt + IDLE_MS) / 1000) * 1000);
+}
+
+/** The schedule view while the weekly schedule is on and next runs at `nextRunMs`. */
+function scheduleOn(nextRunMs: EpochMs): ScheduleView {
+  const nextRun = todayUtc(nextRunMs);
+  return { on: true, nextRun, nextRunLabel: formatDateShort(nextRun) };
+}
 
 function refusal(code: ErrorCode, message: string): Ack {
   return { ok: false, code, message };
@@ -138,6 +188,9 @@ export class PlanAgent extends Agent<Env, ClientState> {
 
   /** Work still running after the callable that started it returned, such as an options explanation. */
   private readonly background = new Set<Promise<void>>();
+
+  /** True while markActivity's first idle check is being scheduled, so overlapping activity schedules only one. */
+  private idleCheckPending = false;
 
   /**
    * Resolves once all background work started so far has finished. Tests call it through runInDurableObject. It is
@@ -428,7 +481,7 @@ export class PlanAgent extends Agent<Env, ClientState> {
     return OK;
   }
 
-  // The callables below are filled in by later tasks. They are declared now so the client protocol is complete.
+  // The review callables below are filled in by task 10. They are declared now so the client protocol is complete.
 
   /** Task 10: start the weekly review. */
   @callable()
@@ -448,10 +501,101 @@ export class PlanAgent extends Agent<Env, ClientState> {
     return notAvailableYet();
   }
 
-  /** Task 9.9: turn the weekly schedule on or off. */
+  /**
+   * Turns the weekly review schedule on or off (Requirements 14.1 and 14.2). It is off until the planner turns it on.
+   * On starts a recurring schedule that calls scheduledReview every SCHEDULE_DAYS days, stores its id and shows the
+   * next run. Turning it on again keeps the one schedule and its next run, because `scheduleEvery` returns the
+   * existing schedule for the same callback and interval. Off cancels it. Either way a plan is required.
+   */
   @callable()
-  async setSchedule(_args: CallableArgs["setSchedule"]): Promise<Ack> {
-    return notAvailableYet();
+  async setSchedule(args: CallableArgs["setSchedule"]): Promise<Ack> {
+    const parsed = SetScheduleArgs.safeParse(args);
+    if (!parsed.success) return refusal("BAD_INPUT", "Set schedule takes { on: boolean }.");
+    this.markActivity();
+    if (this.state.busy !== null) return refusal("BUSY", "Another action is still running. Try again in a moment.");
+
+    const sql = this.ctx.storage.sql;
+    if (!getMeta(sql).hasPlan) return refusal("NO_PLAN", "There is no plan yet. Load the sample first.");
+
+    try {
+      if (!parsed.data.on) {
+        await this.cancelWeeklySchedule();
+        this.refresh({ schedule: SCHEDULE_OFF });
+      } else {
+        const weekly = await this.scheduleEvery(SCHEDULE_MS / 1000, "scheduledReview");
+        const { scheduleId } = getMeta(sql);
+        // Only one weekly schedule is kept. A different stored one can only be left over, so it is cancelled.
+        if (scheduleId !== null && scheduleId !== weekly.id) await this.cancelQuietly(scheduleId);
+        setMeta(sql, { scheduleId: weekly.id });
+        this.refresh({ schedule: scheduleOn(weekly.time * 1000) });
+      }
+    } catch (error) {
+      logError("set_schedule_failed", { v: this.name, code: errorName(error) });
+      return refusal("INTERNAL", "The weekly schedule could not be changed. Try again.");
+    }
+    log("schedule_set", { v: this.name, status: parsed.data.on ? "on" : "off" });
+    return OK;
+  }
+
+  // -------------------------------------------------------------------------------------------------------------
+  // Scheduler callbacks
+  //
+  // The scheduler calls these by name, so they are public methods. They are not callables: a browser can't reach
+  // them. Neither is visitor activity, so neither calls markActivity.
+  // -------------------------------------------------------------------------------------------------------------
+
+  /**
+   * The weekly schedule's callback (Requirement 14.2), run every SCHEDULE_DAYS days while the schedule is on. A run
+   * of a schedule that is no longer the stored one (its cancel failed earlier) cancels that schedule and stops. A
+   * direct call, with no `schedule`, does nothing while the schedule is off.
+   */
+  async scheduledReview(_payload?: unknown, schedule?: Schedule<unknown>): Promise<void> {
+    const sql = this.ctx.storage.sql;
+    const { scheduleId, hasPlan } = getMeta(sql);
+    if (schedule !== undefined && schedule.id !== scheduleId) {
+      await this.cancelQuietly(schedule.id);
+      return;
+    }
+    if (scheduleId === null || !hasPlan) return;
+
+    // The SDK moves the schedule's next run to one interval after this run returns.
+    this.refresh({ schedule: scheduleOn(Date.now() + SCHEDULE_MS) });
+    log("scheduled_review", { v: this.name });
+    // Task 10.1 wires the review in here: it starts a Review_Workflow with `scheduled: true`, which uses the template
+    // draft and makes no model call when the visitor has had no activity for 7 days (Requirement 14.3).
+  }
+
+  /**
+   * The idle check (Requirement 14.5), scheduled IDLE_DAYS after the first visitor activity. With visitor activity
+   * less than IDLE_DAYS ago, it schedules itself again for IDLE_DAYS after that activity and stores the new id.
+   * Otherwise it turns the weekly schedule off, stops an active review, and calls `destroy()`, which deletes all of the
+   * visitor's storage and alarms and then ends this instance.
+   *
+   * Tests may call it directly after setting `lastActivityAt` through the store. A direct call has no `schedule`, so
+   * the stored check is still pending; when this one reschedules, the stored check is cancelled, leaving one.
+   */
+  async idleCheck(_payload?: unknown, schedule?: Schedule<unknown>): Promise<void> {
+    const sql = this.ctx.storage.sql;
+    const { lastActivityAt, idleScheduleId } = getMeta(sql);
+    if (lastActivityAt !== null && Date.now() - lastActivityAt < IDLE_MS) {
+      try {
+        const next = await this.schedule(idleCheckAt(lastActivityAt), "idleCheck");
+        setMeta(sql, { idleScheduleId: next.id });
+      } catch (error) {
+        // With no id stored, the next visitor activity schedules a new check.
+        setMeta(sql, { idleScheduleId: null });
+        logError("idle_check_failed", { v: this.name, code: errorName(error) });
+        return;
+      }
+      if (idleScheduleId !== null && idleScheduleId !== schedule?.id) await this.cancelQuietly(idleScheduleId);
+      return;
+    }
+
+    log("idle_cleanup", { v: this.name });
+    await this.cancelWeeklySchedule();
+    // A review left running would call back into this agent later and store its tables again.
+    await this.stopActiveReview();
+    await this.destroy();
   }
 
   // -------------------------------------------------------------------------------------------------------------
@@ -531,10 +675,30 @@ export class PlanAgent extends Agent<Env, ClientState> {
     return refusal("STALE", STALE_OPTION_TEXT);
   }
 
-  /** Records visitor activity (Requirement 14.4). Scheduled runs don't call this. */
+  /**
+   * Records visitor activity (Requirement 14.4). Scheduled runs don't call this. On the first activity, when no idle
+   * check is stored, the idle check is scheduled IDLE_DAYS out, in the background so this stays synchronous for the
+   * chat pipeline; `whenIdle()` waits for it. The check stays scheduled through Reset (store.clearPlanData keeps its
+   * id), because the AI usage rows a reset keeps must still be deleted after IDLE_DAYS idle.
+   */
   private markActivity(): void {
-    setMeta(this.ctx.storage.sql, { lastActivityAt: Date.now() });
-    // Task 9.9 hooks in here: on the first activity, schedule the 30-day idle check (meta.idleScheduleId).
+    const sql = this.ctx.storage.sql;
+    setMeta(sql, { lastActivityAt: Date.now() });
+    if (this.idleCheckPending || getMeta(sql).idleScheduleId !== null) return;
+    this.idleCheckPending = true;
+    this.inBackground(
+      this.startIdleCheck().finally(() => {
+        this.idleCheckPending = false;
+      }),
+    );
+  }
+
+  /** Schedules the idle check IDLE_DAYS after the latest activity and stores its id. */
+  private async startIdleCheck(): Promise<void> {
+    const sql = this.ctx.storage.sql;
+    const { lastActivityAt } = getMeta(sql);
+    const check = await this.schedule(idleCheckAt(lastActivityAt ?? Date.now()), "idleCheck");
+    setMeta(sql, { idleScheduleId: check.id });
   }
 
   /**
@@ -556,16 +720,25 @@ export class PlanAgent extends Agent<Env, ClientState> {
     }
   }
 
-  /** Cancels the weekly review schedule when one is set. Task 9.9 sets it; Load sample and Reset turn it off. */
+  /**
+   * Cancels the weekly review schedule when one is set (setSchedule sets it). Load sample, Reset, setSchedule off and
+   * the idle cleanup turn it off. The id is cleared even when the cancel fails; scheduledReview then cancels the
+   * schedule on its next run, because its id is no longer the stored one.
+   */
   private async cancelWeeklySchedule(): Promise<void> {
     const sql = this.ctx.storage.sql;
     const { scheduleId } = getMeta(sql);
     if (scheduleId === null) return;
+    await this.cancelQuietly(scheduleId);
+    setMeta(sql, { scheduleId: null });
+  }
+
+  /** Cancels one schedule. A failure is logged, never thrown. */
+  private async cancelQuietly(id: string): Promise<void> {
     try {
-      await this.cancelSchedule(scheduleId);
+      await this.cancelSchedule(id);
     } catch (error) {
       log("schedule_cancel_failed", { v: this.name, code: errorName(error) });
     }
-    setMeta(sql, { scheduleId: null });
   }
 }
