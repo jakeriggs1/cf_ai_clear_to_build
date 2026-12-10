@@ -49,11 +49,12 @@ Every number below comes from the planning rules in this file applied to the sam
 them.
 
 1. Open the live link and click **Load sample**. The board fills with 8 rack builds over the next five weeks, at two
-   integration partners (Basalt Integration in Reno and Lowmoor Systems in Venlo), for four data center sites (LAX3,
-   ORD2, FRA2, AMS1). 7 builds are **Clear** and 1 is **At risk**. A one-line legend explains the three statuses.
-2. Look at the At-risk build, **RNO-1044** (3 compute racks for LAX3, planned start D+33).
+   integration partners (Basalt Integration in Reno and Lowmoor Systems in Venlo), for four data center sites
+   (LAX-H3, ORD-H2, FRA-H2, AMS-H1). 7 builds are **Clear** and 1 is **At risk**. A one-line legend explains the three
+   statuses.
+2. Look at the At-risk build, **RNO-1044** (3 compute racks for LAX-H3, planned start D+33).
    - On promised dates it's fine.
-   - Its 6 PDUs come from PO-4480 at Voltridge Power, which delivered late on 6 of its last 8 orders, by 9 days at the
+   - Its 6 PDUs come from PO-4480 at Kestrand Power, which delivered late on 6 of its last 8 orders, by 9 days at the
      median.
    - On likely dates the PDUs land D+36, so RNO-1044 starts D+38, 5 days late.
 
@@ -66,17 +67,17 @@ them.
 
    | Build | What it is | Earliest start | Days late | Site date |
    | --- | --- | --- | --- | --- |
-   | VNL-2071 | 1 network spine rack for AMS1 | D+18 (planned D+9) | 9 | AMS1 D+19 moves to D+28 |
-   | VNL-2072 | 4 compute racks for the FRA2 customer launch | D+18 (planned D+12) | 6 | FRA2 D+22 moves to D+28 |
-   | VNL-2073 | 2 storage racks for AMS1 | D+18 (planned D+16) | 2 | AMS1 D+26 moves to D+28 |
+   | VNL-2071 | 1 network spine rack for AMS-H1 | D+18 (planned D+9) | 9 | AMS-H1 D+19 moves to D+28 |
+   | VNL-2072 | 4 compute racks for the FRA-H2 customer launch | D+18 (planned D+12) | 6 | FRA-H2 D+22 moves to D+28 |
+   | VNL-2073 | 2 storage racks for AMS-H1 | D+18 (planned D+16) | 2 | AMS-H1 D+26 moves to D+28 |
 
    VNL-2074 stays Clear: its optics come from PO-4488 on D+27. The chat explains in a few sentences: Venlo has 40 optics
    on the shelf until the 72 land on D+16, and its three earliest builds need 112.
 5. Click **VNL-2072**. The app shows two fixes it calculated, best first:
-   - **Ship 56 optics from Reno** (8 days of air freight and customs, arriving D+8): FRA2's build starts on time,
+   - **Ship 56 optics from Reno** (8 days of air freight and customs, arriving D+8): FRA-H2's build starts on time,
      VNL-2071 goes from 9 days late to 1, and every Reno build stays on time.
-   - **Put VNL-2072 first in line for the 40 optics already in Venlo:** FRA2's build starts on time and nothing else
-     changes, with no shipment needed.
+   - **Put VNL-2072 first in line for the 40 optics already in Venlo:** FRA-H2's build starts on time and nothing
+     else changes, with no shipment needed.
 
    Click **Apply** on the first and confirm. The board updates: VNL-2072 Clear, VNL-2071 1 day late, VNL-2073 2 days
    late. The decision is saved.
@@ -84,7 +85,7 @@ them.
    waiting for approval.
    - The draft lists what changed since last week: RNO-1044 at risk, VNL-2071 and VNL-2073 late, and the Reno
      transfer.
-   - It also lists the asks: Prismline to confirm PO-4471's dates, Voltridge to confirm PO-4480, and Basalt to ship the
+   - It also lists the asks: Prismline to confirm PO-4471's dates, Kestrand to confirm PO-4480, and Basalt to ship the
      56 optics.
 
    Edit a line if you like, then click **Approve**. The review is published and becomes next week's baseline.
@@ -93,10 +94,10 @@ them.
 
 Optional extras for a curious reviewer, offered as chips under the chat box:
 
-- "Why is the AMS1 spine rack late?"
-- "Which builds depend on Voltridge Power?"
+- "Why is the AMS-H1 spine rack late?"
+- "Which builds depend on Kestrand Power?"
 - "What changed since last week's review?"
-- A second sample message: "Voltridge says PO-4480 now arrives D+34." That makes RNO-1044 late even on promised dates.
+- A second sample message: "Kestrand says PO-4480 now arrives D+34." That makes RNO-1044 late even on promised dates.
 
 ## The core loop
 
@@ -116,7 +117,7 @@ Optional extras for a curious reviewer, offered as chips under the chat box:
 | LLM (Llama 3.3 70B on Workers AI, `@cf/meta/llama-3.3-70b-instruct-fp8-fast`) | Reads pasted emails into structured changes (JSON output validated against a schema and against known POs, parts and builds). Answers questions from calculated results. Writes the explanation of each change and the weekly review draft. | Updates arrive as free text. Without the model, the planner retypes every email into a table, which is the manual work the app removes. It never does arithmetic: every number it writes comes from code and is checked. |
 | Workflow / coordination (Cloudflare Workflows through the Agents SDK's `AgentWorkflow`) | Runs the weekly review: snapshot, recalculate, compare with the last approved review, draft (retried, then a template), wait for approval, publish. Reports each step back to the board as it runs. | The review can wait days for a person, has a model step that can fail and must retry, and must never publish half done. Durable steps and a built-in approval wait fit that exactly. |
 | User input (chat, served by Workers static assets) | Pasted updates and questions, streamed answers, and buttons for Apply, the fix options and review approval. | The job starts from messages people send, so chat is where updates land. |
-| Memory / state (one SQLite-backed Durable Object per visitor, its state synced to the browser) | Holds the plan, every change with the text it came from, each supplier's delivery history, the decisions and the approved reviews. | "What changed since last week", likely dates and the decision log all depend on remembering past weeks. Memory visibly changes the answer: RNO-1044 is At risk only because of Voltridge's record. |
+| Memory / state (one SQLite-backed Durable Object per visitor, its state synced to the browser) | Holds the plan, every change with the text it came from, each supplier's delivery history, the decisions and the approved reviews. | "What changed since last week", likely dates and the decision log all depend on remembering past weeks. Memory visibly changes the answer: RNO-1044 is At risk only because of Kestrand's record. |
 | Plain tested TypeScript (not an assignment component, but the core) | One function calculates every build's status from the plan. Likely dates, fix options and "what changed" are that same function run on a changed copy of the plan, then compared. | Dates and quantities have to be right, and the same input must always give the same output. |
 
 ## Cloudflare-native extra
@@ -215,18 +216,23 @@ sample is generated from day offsets at load, so it never goes stale. It is buil
 At-risk build that memory explains, a split lot, a customer-launch build that a transfer rescues, a build that a
 transfer partly helps, and a build that stays clear.
 
-**Partners.** Partner A is Basalt Integration in Reno, US. It builds for LAX3 and ORD2, with kit days of 2. Partner B
-is Lowmoor Systems in Venlo, Netherlands. It builds for FRA2 and AMS1, also with kit days of 2. Transfers between them
-take 8 days.
+Name check (2026-12-09, see `research/IDEATION.md`): Halvorsen Compute became Varnholm Compute and Voltridge Power
+became Kestrand Power, because real firms in the same field use those names or a close variant. The sites LAX3, ORD2,
+FRA2 and AMS1 became LAX-H3, ORD-H2, FRA-H2 and AMS-H1, because data center operators use the old codes for real
+buildings.
+
+**Partners.** Partner A is Basalt Integration in Reno, US. It builds for LAX-H3 and ORD-H2, with kit days of 2.
+Partner B is Lowmoor Systems in Venlo, Netherlands. It builds for FRA-H2 and AMS-H1, also with kit days of 2.
+Transfers between them take 8 days.
 
 **Suppliers and their records** (days late at receipt, last 8 received lots):
 
 | Supplier | Supplies | Last 8 | Median | On time |
 | --- | --- | --- | --- | --- |
-| Halvorsen Compute (L10 servers) | SRV-C4, SRV-S2 | 0, 0, 1, 0, 2, 0, 0, 1 | 0 | 5 of 8 |
+| Varnholm Compute (L10 servers) | SRV-C4, SRV-S2 | 0, 0, 1, 0, 2, 0, 0, 1 | 0 | 5 of 8 |
 | Marrow Bay Networks | SW-TOR, SW-MGT, SW-SPN | 0, 3, 0, 0, 1, 0, 0, 2 | 0 | 5 of 8 |
 | Prismline Optics | OPT-SR8 | 0, 0, 0, 1, 0, 0, 0, 0 | 0 | 7 of 8 |
-| Voltridge Power | PDU-3P | 0, 0, 6, 9, 9, 10, 12, 16 | 9 | 2 of 8 |
+| Kestrand Power | PDU-3P | 0, 0, 6, 9, 9, 10, 12, 16 | 9 | 2 of 8 |
 | Kettle Creek Cable & Rack | CBL-DAC, CBL-MPO, RAIL-1U, RAIL-2U, FRM-48U | 0, 0, 0, 0, 2, 0, 1, 0 | 0 | 6 of 8 |
 
 **Parts:**
@@ -267,14 +273,14 @@ take 8 days.
 
 | Build | Partner | Rack type | Racks | Planned start | Priority | Site | Site date | Label |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| RNO-1041 | Reno | CMP-G4 | 4 | D+8 | 2 | LAX3 | D+20 | Growth |
-| RNO-1042 | Reno | STO-G2 | 2 | D+15 | 2 | ORD2 | D+26 | Growth |
-| RNO-1043 | Reno | NET-S3 | 1 | D+22 | 1 | ORD2 | D+33 | Committed network expansion |
-| RNO-1044 | Reno | CMP-G4 | 3 | D+33 | 3 | LAX3 | D+44 | Refresh |
-| VNL-2071 | Venlo | NET-S3 | 1 | D+9 | 2 | AMS1 | D+19 | Network expansion |
-| VNL-2072 | Venlo | CMP-G4 | 4 | D+12 | 1 | FRA2 | D+22 | Customer launch |
-| VNL-2073 | Venlo | STO-G2 | 2 | D+16 | 3 | AMS1 | D+26 | Refresh |
-| VNL-2074 | Venlo | CMP-G4 | 3 | D+30 | 2 | FRA2 | D+40 | Growth |
+| RNO-1041 | Reno | CMP-G4 | 4 | D+8 | 2 | LAX-H3 | D+20 | Growth |
+| RNO-1042 | Reno | STO-G2 | 2 | D+15 | 2 | ORD-H2 | D+26 | Growth |
+| RNO-1043 | Reno | NET-S3 | 1 | D+22 | 1 | ORD-H2 | D+33 | Committed network expansion |
+| RNO-1044 | Reno | CMP-G4 | 3 | D+33 | 3 | LAX-H3 | D+44 | Refresh |
+| VNL-2071 | Venlo | NET-S3 | 1 | D+9 | 2 | AMS-H1 | D+19 | Network expansion |
+| VNL-2072 | Venlo | CMP-G4 | 4 | D+12 | 1 | FRA-H2 | D+22 | Customer launch |
+| VNL-2073 | Venlo | STO-G2 | 2 | D+16 | 3 | AMS-H1 | D+26 | Refresh |
+| VNL-2074 | Venlo | CMP-G4 | 3 | D+30 | 2 | FRA-H2 | D+40 | Growth |
 
 **Stock on hand at D0:**
 
@@ -297,13 +303,13 @@ take 8 days.
 
 | Lot | Supplier | Part | Partner | Qty | Promised arrival | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| PO-4460 | Halvorsen | SRV-C4 | Reno | 96 | D+24 | |
-| PO-4462 | Halvorsen | SRV-S2 | Reno | 32 | D+10 | |
+| PO-4460 | Varnholm | SRV-C4 | Reno | 96 | D+24 | |
+| PO-4462 | Varnholm | SRV-S2 | Reno | 32 | D+10 | |
 | PO-4470 | Marrow Bay | SW-SPN | Reno | 4 | D+14 | |
 | PO-4475 | Prismline | OPT-SR8 | Reno | 96 | D+18 | |
 | PO-4479 | Kettle Creek | FRM-48U | Reno | 6 | D+20 | |
-| PO-4480 | Voltridge | PDU-3P | Reno | 12 | D+27 | First promised D+13. Moved to D+20 on D-12, then to D+27 on D-3. |
-| PO-4465 | Halvorsen | SRV-C4 | Venlo | 160 | D+7 | |
+| PO-4480 | Kestrand | PDU-3P | Reno | 12 | D+27 | First promised D+13. Moved to D+20 on D-12, then to D+27 on D-3. |
+| PO-4465 | Varnholm | SRV-C4 | Venlo | 160 | D+7 | |
 | PO-4471 | Prismline | OPT-SR8 | Venlo | 120 | D+6 | The sample email splits it. |
 | PO-4472 | Marrow Bay | SW-TOR | Venlo | 12 | D+20 | |
 | PO-4478 | Kettle Creek | CBL-DAC | Venlo | 120 | D+12 | 40 of the original 160 were received on D-5 and are in stock. |
@@ -330,7 +336,7 @@ stores that week's plan and calculates its result with the same code, so the bas
 | Last review baseline | All 8 Clear. |
 | After the sample email | VNL-2071 Short, 9 days late. VNL-2072 Short, 6 days late. VNL-2073 Short, 2 days late. All three start D+18 at the earliest. VNL-2074 Clear. Reno unchanged. |
 | Options for VNL-2072 | 1: ship 56 OPT-SR8 from Reno, arriving D+8, which leaves VNL-2072 0 days late, VNL-2071 1 and VNL-2073 2, with no Reno build later. 2: first in line for OPT-SR8 in Venlo, which leaves VNL-2072 0 days late and the others unchanged. |
-| After applying option 1 | VNL-2072 Clear. VNL-2071 Short, 1 day late (AMS1 D+19 moves to D+20). VNL-2073 Short, 2 days late. RNO-1044 still At risk. |
+| After applying option 1 | VNL-2072 Clear. VNL-2071 Short, 1 day late (AMS-H1 D+19 moves to D+20). VNL-2073 Short, 2 days late. RNO-1044 still At risk. |
 
 ## MVP scope
 

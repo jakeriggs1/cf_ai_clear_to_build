@@ -338,9 +338,9 @@ calculated results, so that I can explore the plan without learning the screen.
    plan's ids before running the tool.
 4. IF a tool argument fails validation, THEN THE Chat_Assistant SHALL return the validation error to the model instead
    of running the tool.
-5. THE Board_UI SHALL show these suggestion chips under the chat box: "Why is the AMS1 spine rack late?", "Which builds
-   depend on Voltridge Power?", "What changed since last week's review?" and the second sample message, "Voltridge says
-   PO-4480 now arrives {D+34}", with the date filled in.
+5. THE Board_UI SHALL show these suggestion chips under the chat box: "Why is the AMS-H1 spine rack late?", "Which
+   builds depend on Kestrand Power?", "What changed since last week's review?" and the second sample message, "Kestrand
+   says PO-4480 now arrives {D+34}", with the date filled in.
 6. WHEN the planner clicks a suggestion chip, THE Board_UI SHALL put its text in the chat box, ready to send.
 7. WHEN the planner clicks Paste sample email, THE Board_UI SHALL put the sample email from `IDEA.md` in the chat box,
    with its dates filled in from the load day.
@@ -466,7 +466,7 @@ after I approve it, so that I stop rebuilding it by hand and nothing goes out ha
     history after the instance completes.
 17. WHEN the review runs after the demo's sample email and first VNL-2072 option, THE Review_Workflow SHALL list
     RNO-1044 at risk, VNL-2071 and VNL-2073 late, and the Reno transfer as changes, and asks to Prismline Optics to
-    confirm PO-4471, to Voltridge Power to confirm PO-4480, and to Basalt Integration to ship the 56 optics.
+    confirm PO-4471, to Kestrand Power to confirm PO-4480, and to Basalt Integration to ship the 56 optics.
 
 ### Requirement 14: Weekly schedule and idle cleanup
 

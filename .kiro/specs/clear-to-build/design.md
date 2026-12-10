@@ -675,7 +675,7 @@ Layout at 960 px and wider uses two columns:
 | Legend: Clear = ... At risk = ... Short = ...         | Chat                                |
 | Board (table: Build | Partner | Racks | Site | Status | Gating part | Earliest start | Late | Site date) | messages (streamed) |
 |                                                       | [What I understood] card            |
-| What changed since last review                        | chips: Why is the AMS1 spine...     |
+| What changed since last review                        | chips: Why is the AMS-H1 spine...   |
 | Build detail: parts, lots, date history, fix options  | [Paste sample email]                |
 | Weekly review: steps (queued/running/done/failed),    | [ textarea  0/4000 ] [Send]         |
 |   draft editor, [Approve] [Reject]                    +-------------------------------------+
@@ -924,7 +924,7 @@ Under each, write short lines that start with "- ". At most 220 words. No HTML.
   changes since the last review. Unknown lookup ids are listed under `not_in_plan`.
 - review: the what-changed list, the decisions since the last review, and the asks.
 
-**Templates** (`text/templates.ts`) write the same facts in fixed sentences, for example: "VNL-2071 (AMS1) is now
+**Templates** (`text/templates.ts`) write the same facts in fixed sentences, for example: "VNL-2071 (AMS-H1) is now
 Short, 9 days late: OPT-SR8 is covered on Sat Dec 26, so the earliest start is Mon Dec 28." The review template lists
 each diff line and each ask.
 

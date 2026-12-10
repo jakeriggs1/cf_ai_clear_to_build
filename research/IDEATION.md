@@ -448,3 +448,38 @@ calculated fix options from idea 2 (a transfer from the other partner, and first
 Working out the sample numbers changed one detail of the pitch. For the demo's customer-launch build, the best fix is
 the transfer from the other partner, because it also helps the build ahead of it. First in line ranks second. The full
 write-up, with every demo number checked against the planning rules, is in `IDEA.md`.
+
+## 9. Name check (2026-12-09)
+
+Every invented supplier, partner and site name in the sample was checked with a few web searches. A company name was
+replaced if a real firm uses it, or a very close variant, in hardware, networking, optics, power equipment, cables and
+racks, IT integration or contract manufacturing. A site code was replaced if any company uses it for a real data
+center, warehouse or sort center.
+
+| Name | What the search found | Result |
+| --- | --- | --- |
+| Halvorsen Compute | No firm by this name. A close variant, [Halverson Tech Sourcing](https://halversontechsourcing.com/) in Wisconsin, sources IT hardware, including servers and network gear. Halvorsen Group in Norway makes process equipment for the energy industry. | Replaced: **Varnholm Compute** |
+| Marrow Bay Networks | No firm. Marrow Bay is a made-up town in several novels and in a [role-play game server](https://marrowbayrp.com/). | Kept |
+| Prismline Optics | No firm. "Prismline" is a product name on some lamps and a game level, and [PrismLines](https://prismlines.com/) is a market-analysis app. | Kept |
+| Voltridge Power | A real firm: [VoltRidge](https://voltridgepower.com/) sells home solar generators, backup power and e-bikes. That is power equipment, the same field as the sample's PDU supplier. | Replaced: **Kestrand Power** |
+| Kettle Creek Cable & Rack | No firm in cables or racks. [Kettle Creek Corporation](https://www.aecinfo.com/kettle-creek-corp/company.html) in Pennsylvania makes outdoor trash and recycling bins, and Kettle Creek Strategic Capital invests in loans. Both are unrelated. | Kept |
+| Basalt Integration | No firm. [Basalt Systems](https://basalt.systems/) is a small agency that builds AI workflow automations (software, not hardware or rack integration). Basalt is also the name of an AI prompt tool. | Kept |
+| Lowmoor Systems | No firm. Lowmoor is a road and business park in Kirkby-in-Ashfield, England, and a [car dismantler](https://www.ebay.co.uk/str/Lowmoor-Car-Breakers) there uses the name. | Kept |
+| LAX3 | A real data center code, used by several operators, including [Centersquare's Irvine campus](https://www.datacenters.com/centersquare-lax3-los-angeles-irvine-campus) and DataBank in downtown Los Angeles. | Replaced: **LAX-H3** |
+| ORD2 | A real data center code, including [DataBank ORD2](https://www.databank.com/data-centers/chicago/840-canal-street/) in Chicago and Centersquare ORD2 in Elk Grove Village. | Replaced: **ORD-H2** |
+| FRA2 | A real data center code, including [CyrusOne FRA2](https://www.cyrusone.com/data-centers/emea/frankfurt-germany-fra2), Digital Realty FRA2 and Vantage FRA2 in Frankfurt. | Replaced: **FRA-H2** |
+| AMS1 | A real data center code, including [CyrusOne AMS1](https://www.cyrusone.com/data-centers/emea/amsterdam-netherlands), Serverfarm AMS1 and Datacenter.com AMS1 near Amsterdam. | Replaced: **AMS-H1** |
+
+Notes on the replacements:
+
+- **New company names.** Searches for "Varnholm Compute" and "Kestrand Power" found nothing. Varnholm is a place in an
+  online game. Kestrand is a surname and the name of a French property holding company. Neither is in hardware or
+  power.
+- **New site codes.** An airport code plus a digit is how colocation operators name their buildings, and large retail
+  fulfillment networks use the same form for their warehouses
+  ([example](https://racklify.com/encyclopedia/query/facility-code/)). So all four codes moved to one new form: the
+  airport code, to keep the city (Los Angeles, Chicago, Frankfurt, Amsterdam), then "H" and the old number. Exact
+  searches for each new code found no facility: nothing for LAX-H3, an image file name for ORD-H2, a US rail wheel
+  profile for FRA-H2, and a knife product number for AMS-H1. A letter-only form (LAX-C) was dropped because LAX-C is a
+  real grocery warehouse in Los Angeles.
+- The partner cities, Reno and Venlo, are unchanged.
