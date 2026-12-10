@@ -170,9 +170,17 @@ You may use short lines that start with "- ". No headings, no bold, no tables, n
 
 /** The line of EXPLAIN_SYSTEM that changes with the kind of explanation. */
 export const EXPLAIN_KIND_LINES: Readonly<Record<ExplainKind, string>> = Object.freeze({
-  change: "Start with the change that was applied.",
-  options: "Compare the fix options in the order given and name the trade-off of each.",
-  fix: "Say what the chosen fix did and which builds are still late.",
+  change:
+    "Start with the change that was applied. For the reason, use gatingParts: how many are on hand, when the first " +
+    "lot arrives and how many it brings, and how many the builds in claimOrder need.",
+  options:
+    "Compare the fix options in the order given. For each, say what it does (for a transfer: how many, from where " +
+    "and when it arrives), then each build's days late before and after, from effects. Write both numbers, never " +
+    "the difference. A transfer moves stock from another partner. First in line only changes the order in which " +
+    "builds claim the part.",
+  fix:
+    "Say what the chosen fix did, each build's days late before and after, from builds, and which builds are " +
+    "still late. Write both numbers, never the difference.",
 });
 
 /** The explanation call's user message. */
